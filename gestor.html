@@ -18,6 +18,7 @@
 <script src="config.js"></script>
 <script src="comum.js"></script>
 <script src="lib/jspdf.umd.min.js"></script>
+<script src="lib/pdf-lib.min.js"></script>
 <script src="pdfs.js"></script>
 <script>
 var app = document.getElementById('app'), abas = document.getElementById('abas');
@@ -93,8 +94,45 @@ function item(i) {
     i.situacao === 'Substituída' ? h('div', { class: 'disc', text: i.motivo }) : h('div', { class: 'nota' }, [motivo,
       h('div', { style: 'display:flex;gap:8px;margin-top:6px' }, [
         h('button', { class: 'btn peq', text: 'Deferir', onclick: function () { motivo.value = ''; decidir('Deferida'); } }),
-        h('button', { class: 'btn peq perigo', text: 'Indeferir', onclick: function () { decidir('Indeferida'); } })]), aviso])
+        h('button', { class: 'btn peq perigo', text: 'Indeferir', onclick: function () { decidir('Indeferida'); } })]), aviso]),
+    h('div', { style: 'flex-basis:100%;text-align:right' }, [h('button', { class: 'na', text: 'Excluir', onclick: function () {
+      if (!confirm('Excluir o envio ' + i.protocolo + ' de ' + i.nome + '?\n\nA pasta com os documentos vai para a lixeira do Drive.')) return;
+      chamar('excluir', { protocolo: i.protocolo }).then(carregar).catch(function (e) { alert(e.message); });
+    } })])
   ]);
+}
+
+function bytesDe(b64) { var s = atob(b64), u = new Uint8Array(s.length); for (var k = 0; k < s.length; k++) u[k] = s.charCodeAt(k); return u; }
+function base64(bytes) {
+  var s = '';
+  for (var k = 0; k < bytes.length; k += 32768) s += String.fromCharCode.apply(null, bytes.subarray(k, k + 32768));
+  return btoa(s);
+}
+
+/** Um PDF só com a relação e os documentos de todos os envios do curso nesta etapa. */
+async function arquivoUnico(curso, lista, avisar) {
+  var brasao = await carregarBrasao();
+  var capa = new jspdf.jsPDF({ unit: 'mm', format: 'a4' });
+  var titulo = P.etapas[atual].nome.toUpperCase() + ' – ' + P.config.semestre;
+  var y = cabecalhoPdf(capa, brasao, [titulo, curso.nome]);
+  capa.setFont('times', 'normal').setFontSize(11);
+  lista.forEach(function (i, n) {
+    var l = capa.splitTextToSize((n + 1) + '. ' + i.nome + ' (' + i.matricula + ') – ' + i.situacao + '. Orientação: ' + i.orientador + '. Protocolo ' + i.protocolo + '.', 170);
+    if (y + l.length * 5.5 > 280) { capa.addPage(); y = 20; }
+    capa.text(l, 20, y);
+    y += l.length * 5.5 + 2;
+  });
+  var saida = await PDFLib.PDFDocument.load(capa.output('arraybuffer')), faltaram = [];
+  for (var n = 0; n < lista.length; n++) {
+    avisar('Juntando ' + (n + 1) + ' de ' + lista.length + '…');
+    var r = await chamar('arquivos', { protocolo: lista[n].protocolo });
+    for (var a = 0; a < r.arquivos.length; a++) {
+      try { await anexarArquivo(saida, bytesDe(r.arquivos[a])); }
+      catch (e) { if (faltaram.indexOf(lista[n].nome) < 0) faltaram.push(lista[n].nome); }
+    }
+  }
+  return { bytes: await saida.save(), faltaram: faltaram,
+    nome: P.etapas[atual].nome + ' TCC ' + P.config.semestre.replace('/', '.') + ' - ' + curso.nome + '.pdf' };
 }
 
 function formalizou(i) {
@@ -120,13 +158,37 @@ function inscricoes() {
     var n = lista.filter(function (i) { return i.situacao !== 'Substituída'; }).length;
     var aviso = h('div');
     var botao = h('button', { class: 'btn peq', text: 'Enviar à coordenação', disabled: !n });
+    var baixa = h('button', { class: 'btn sec peq', text: 'Baixar arquivo único', disabled: !n });
+    function montar() {
+      botao.disabled = baixa.disabled = true;
+      var doCurso = lista.filter(function (i) { return i.situacao !== 'Substituída'; })
+        .sort(function (a, b) { return a.nome.localeCompare(b.nome, 'pt-BR'); });
+      return arquivoUnico(c, doCurso, function (t) { mostrar(aviso, h('div', { class: 'info', text: t })); }).then(function (u) {
+        if (u.faltaram.length) alert('Não consegui juntar o documento de: ' + u.faltaram.join(', ') + '. Confira na pasta do aluno.');
+        return u;
+      });
+    }
+    function falhou(e) { botao.disabled = baixa.disabled = false; mostrar(aviso, erro(e.message)); }
+    baixa.onclick = function () {
+      montar().then(function (u) {
+        var a = h('a', { href: URL.createObjectURL(new Blob([u.bytes], { type: 'application/pdf' })), download: u.nome });
+        document.body.appendChild(a); a.click(); a.remove();
+        botao.disabled = baixa.disabled = false;
+        mostrar(aviso, h('div', { class: 'info', text: 'Arquivo baixado.' }));
+      }).catch(falhou);
+    };
     botao.onclick = function () {
       if (!c.emails) return mostrar(aviso, erro('Cadastre o e-mail da coordenação em Configurações.'));
-      if (!confirm('Enviar ' + n + ' envio(s) de ' + c.nome + ' para ' + c.emails + '?')) return;
-      botao.disabled = true;
-      chamar('enviarCoordenacao', { curso: c.id, etapa: atual }).then(carregar).catch(function (e) { botao.disabled = false; mostrar(aviso, erro(e.message)); });
+      if (!confirm('Enviar ' + n + ' envio(s) de ' + c.nome + ', em um arquivo só, para ' + c.emails + '?')) return;
+      montar().then(function (u) {
+        mostrar(aviso, h('div', { class: 'info', text: 'Enviando…' }));
+        // acima de ~30 MB o Google não recebe: vai a pasta com os documentos
+        var grande = u.bytes.length > 30 * 1024 * 1024;
+        if (grande) alert('O arquivo ficou grande demais para o e-mail. A coordenação vai receber a pasta com os documentos.');
+        return chamar('enviarCoordenacao', { curso: c.id, etapa: atual, arquivo: grande ? '' : base64(u.bytes) }).then(carregar);
+      }).catch(falhou);
     };
-    blocos.push(cartao([h('h2', { text: c.nome + ' (' + n + ')' }), botao, aviso].concat(lista.map(item))));
+    blocos.push(cartao([h('h2', { text: c.nome + ' (' + n + ')' }), botao, ' ', baixa, aviso].concat(lista.map(item))));
   });
   mostrar(app, blocos);
 }

@@ -217,3 +217,9 @@ ul.aprender li::before { content:"✓"; position:absolute; left:4px; color:var(-
 }
 
 .btn.sec:disabled { background:#fff; color:#9aa59e; border-color:#cfd8d2; }
+
+/* etapa fora do período: cinza e sem clique */
+.opcao.bloqueada, button.opcao.bloqueada:hover { background:#e6e9e7; border-color:#d0d6d2; color:#6f7a73; cursor:not-allowed; }
+.opcao.bloqueada .det { color:#7d877f; }
+.opcao.bloqueada .det.prazo { font-weight:700; color:#8a5300; }
+.opcao.bloqueada .seta { font-size:1.1rem; }

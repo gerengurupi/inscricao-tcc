@@ -19,12 +19,13 @@ function carregarBrasao() {
   }).catch(function () { return null; });
 }
 
-/** Anexos I a IV (e V, se houver coorientador), já preenchidos, prontos para assinar. */
-function gerarAnexos(d, curso, semestre, brasao) {
-  var doc = new jspdf.jsPDF({ unit: 'mm', format: 'a4' }), y, M = 20, W = 170;
+/** Anexos pedidos (números de 1 a 5) já preenchidos, prontos para assinar. */
+function gerarAnexos(d, curso, semestre, brasao, quais) {
+  var doc = new jspdf.jsPDF({ unit: 'mm', format: 'a4' }), y, M = 20, W = 170, paginas = 0;
+  var quer = function (n) { return quais.indexOf(n) >= 0; };
 
   function nova(titulo, num) {
-    if (num > 1) doc.addPage();
+    if (paginas++) doc.addPage();
     y = cabecalhoPdf(doc, brasao, ['ANEXO ' + ['I', 'II', 'III', 'IV', 'V'][num - 1], titulo]);
     doc.setFont('times', 'normal').setFontSize(11);
   }
@@ -49,6 +50,7 @@ function gerarAnexos(d, curso, semestre, brasao) {
   }
   var prof = d.orientador;
 
+  if (quer(1)) {
   nova('REGISTRO DE FORMALIZAÇÃO DE TRABALHO DE CONCLUSÃO DE CURSO', 1);
   p('Curso: ' + curso + '     Semestre: ' + semestre);
   p('Estudante: ' + d.nome);
@@ -66,6 +68,9 @@ function gerarAnexos(d, curso, semestre, brasao) {
   assinatura(prof, 'Professor(a) Orientador(a)');
   assinatura('', 'Professor(a) Supervisor(a) de TCC');
 
+  }
+
+  if (quer(2)) {
   nova('REQUERIMENTO DE BANCA AVALIADORA DE TRABALHO DE CONCLUSÃO DE CURSO', 2);
   p('Senhor(a) Professor(a) Supervisor(a) do Trabalho de Conclusão de Curso, eu, Prof.(a) ' + prof +
     ', venho requerer composição de Banca Avaliadora para o Trabalho de Conclusão de Curso intitulado "' + d.titulo +
@@ -81,6 +86,9 @@ function gerarAnexos(d, curso, semestre, brasao) {
   assinatura(prof, 'Professor(a) Orientador(a)');
   p('A ser preenchido pelo(a) Professor(a) Supervisor(a) do TCC. O trabalho será apresentado na data ____/____/______, horário ________, local ______________________.');
 
+  }
+
+  if (quer(3)) {
   nova('DECLARAÇÃO DE AUTORIA DE TRABALHO (Lei nº 9.610, de 19/02/1998)', 3);
   p('Estudante: ' + d.nome);
   p('Orientador(a): ' + prof);
@@ -92,6 +100,9 @@ function gerarAnexos(d, curso, semestre, brasao) {
   data();
   assinatura(d.nome, 'Estudante');
 
+  }
+
+  if (quer(4)) {
   nova('RELATÓRIO DE FREQUÊNCIA', 4);
   p('Estudante: ' + d.nome, { depois: 0 });
   p('Orientador(a)/Coorientador(a): ' + prof + (d.coorientador ? ' / ' + d.coorientador : ''));
@@ -118,7 +129,9 @@ function gerarAnexos(d, curso, semestre, brasao) {
   y -= 5;
   assinatura(prof, 'Orientador(a)');
 
-  if (d.coorientador) {
+  }
+
+  if (quer(5) && d.coorientador) {
     nova('CONVITE AO COORIENTADOR', 5);
     p('Para Prof.(a) ' + d.coorientador);
     p('Senhor(a) Professor(a),');
@@ -134,14 +147,14 @@ function gerarAnexos(d, curso, semestre, brasao) {
 }
 
 /** Capa com os dados + todos os anexos num PDF só. Devolve Uint8Array. */
-async function juntarPdfs(d, curso, semestre, arquivos, brasao) {
+async function juntarPdfs(d, curso, semestre, arquivos, brasao, titulo) {
   var capa = new jspdf.jsPDF({ unit: 'mm', format: 'a4' });
-  var y = cabecalhoPdf(capa, brasao, ['INSCRIÇÃO PARA DEFESA DE TCC – ' + semestre, curso]);
+  var y = cabecalhoPdf(capa, brasao, [titulo.toUpperCase() + ' – ' + semestre, curso]);
   capa.setFont('times', 'normal').setFontSize(12);
   [['Estudante', d.nome], ['Matrícula', d.matricula], ['E-mail', d.email], ['Telefone', d.telefone], ['Título', d.titulo],
     ['Orientador(a)', d.orientador], ['Coorientador(a)', d.coorientador || '—'], ['Avaliador 1', d.avaliador1],
-    ['Avaliador 2', d.avaliador2], ['Suplente', d.suplente], ['Documentos', arquivos.map(function (a) { return a.rotulo; }).join('; ')],
-    ['Enviada em', new Date().toLocaleString('pt-BR')]].forEach(function (par) {
+    ['Avaliador 2', d.avaliador2], ['Suplente', d.suplente], ['Cronograma', d.cronograma], ['Documentos', arquivos.map(function (a) { return a.rotulo; }).join('; ')],
+    ['Enviada em', new Date().toLocaleString('pt-BR')]].filter(function (par) { return par[1]; }).forEach(function (par) {
       var l = capa.splitTextToSize(par[0] + ': ' + (par[1] || ''), 170);
       capa.text(l, 20, y);
       y += l.length * 5.5 + 2;

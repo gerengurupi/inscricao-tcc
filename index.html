@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Inscrição para defesa de TCC – IFTO Gurupi</title>
+<title>TCC – IFTO Gurupi</title>
 <link rel="stylesheet" href="comum.css">
 <style>
   input[type=email], input[type=tel], textarea { width:100%; font:inherit; padding:11px 12px; border:2px solid var(--linha); border-radius:10px; background:#fff; }
@@ -14,7 +14,7 @@
 </style>
 </head>
 <body>
-<header class="topo"><h1>Inscrição para defesa de TCC</h1><p id="sub">IFTO – Campus Gurupi</p></header>
+<header class="topo"><h1 id="cabecalho">Trabalho de Conclusão de Curso</h1><p id="sub">IFTO – Campus Gurupi</p></header>
 <main id="app"><div class="carrega">Carregando…</div></main>
 <div class="rodape-site">Gerência de Ensino – Campus Gurupi</div>
 
@@ -24,7 +24,7 @@
 <script src="lib/pdf-lib.min.js"></script>
 <script src="pdfs.js"></script>
 <script>
-var app = document.getElementById('app'), INFO, brasao;
+var app = document.getElementById('app'), INFO, brasao, ETAPA = 'defesa';
 var RASCUNHO = 'tcc-rascunho';
 var guardado = {};
 try { guardado = JSON.parse(localStorage.getItem(RASCUNHO)) || {}; } catch (e) {}
@@ -64,9 +64,10 @@ function dados() {
   return d;
 }
 
-var OBRIGATORIOS = ['nome', 'matricula', 'email', 'telefone', 'titulo', 'orientador', 'orientadorEmail', 'avaliador1Nome', 'avaliador2Nome', 'suplenteNome'];
+var OBRIGATORIOS = ['nome', 'matricula', 'email', 'telefone', 'titulo', 'orientador', 'orientadorEmail'];
+var DA_BANCA = ['avaliador1Nome', 'avaliador2Nome', 'suplenteNome'];
 function conferir(aviso) {
-  var falta = OBRIGATORIOS.filter(function (k) { return !campos[k].value.trim(); });
+  var falta = OBRIGATORIOS.concat(ETAPA === 'defesa' ? DA_BANCA : []).filter(function (k) { return !campos[k].value.trim(); });
   if (!campos.curso.value) falta.unshift('curso');
   if (!falta.length) { aviso.hidden = true; return true; }
   aviso.hidden = false;
@@ -77,9 +78,61 @@ function conferir(aviso) {
 
 function nomeCurso() { var s = campos.curso; return s.options[s.selectedIndex].text; }
 
+var DESCRICAO = {
+  formalizacao: 'No começo da orientação: Anexo I (Registro de Formalização).',
+  defesa: 'Depois de cumprida a carga horária do TCC: banca, declaração de autoria e frequência.'
+};
+
+function periodoTexto(e) {
+  var p = INFO.etapas[e];
+  if (p.estado === 'aberta') return p.fim ? 'Aberta até ' + p.fim + '.' : 'Aberta.';
+  if (!p.inicio) return p.estado === 'antes' ? 'Período a definir.' : 'Fechada.';
+  if (p.estado === 'antes') return 'Abre em ' + p.inicio + ' e vai até ' + p.fim + '.';
+  return 'Encerrada em ' + p.fim + '.';
+}
+
+/** Primeira tela: escolha da etapa. */
+function inicio() {
+  campos = {};
+  document.getElementById('cabecalho').textContent = 'Trabalho de Conclusão de Curso';
+  mostrar(app, [cartao([h('h2', { text: 'O que você vai fazer?' })].concat(['formalizacao', 'defesa'].map(function (e, i) {
+    return h('button', { class: 'opcao', onclick: function () { location.hash = e; } }, [
+      h('div', {}, [h('div', { class: 'tit', text: (i + 1) + '. ' + INFO.etapas[e].nome }),
+        h('div', { class: 'det', text: DESCRICAO[e] }), h('div', { class: 'det', text: periodoTexto(e) })]),
+      h('span', { class: 'seta', text: '›' })]);
+  }))), consulta()]);
+}
+
+function rotas() {
+  var e = location.hash.slice(1);
+  if (e !== 'formalizacao' && e !== 'defesa') return inicio();
+  ETAPA = e;
+  formulario();
+  window.scrollTo(0, 0);
+}
+
+function recuperacao() {
+  var prot = h('input', { type: 'text', placeholder: 'Protocolo da formalização' }), aviso = h('div');
+  return cartao([h('h2', { text: 'Já fez a formalização aqui?' }),
+    h('p', { class: 'sub', text: 'Preencha a matrícula e o e-mail abaixo, informe o protocolo e traga os dados.' }),
+    prot,
+    h('button', { class: 'btn sec', text: 'Trazer meus dados', onclick: function () {
+      mostrar(aviso, h('div', { class: 'carrega', text: 'Buscando…' }));
+      api('recuperar', { protocolo: prot.value, matricula: campos.matricula.value, email: campos.email.value }).then(function (r) {
+        if (!r.ok) return mostrar(aviso, h('div', { class: 'erro', text: r.erro }));
+        Object.keys(r.dados).forEach(function (k) { if (campos[k]) campos[k].value = r.dados[k]; });
+        campos.curso.value = r.curso;
+        salvar();
+        mostrar(aviso, h('div', { class: 'info', text: 'Dados preenchidos. Confira e complete a banca.' }));
+      }).catch(function (e) { mostrar(aviso, h('div', { class: 'erro', text: e.message })); });
+    } }), aviso]);
+}
+
 function formulario() {
   campos = {};
-  var aberta = INFO.estado === 'aberta';
+  var etapa = ETAPA, defesa = etapa === 'defesa';
+  var aberta = INFO.etapas[etapa].estado === 'aberta';
+  document.getElementById('cabecalho').textContent = INFO.etapas[etapa].nome;
   var sel = h('select', { id: 'curso', onchange: salvar }, [h('option', { value: '', text: 'Escolha…' })].concat(
     INFO.cursos.map(function (c) { return h('option', { value: c.id, text: c.nome }); })));
   sel.value = guardado.curso || '';
@@ -91,63 +144,69 @@ function formulario() {
   var junto = h('input', { type: 'checkbox', onchange: pintarArquivos });
   var caixaArquivos = h('div');
 
-  function arquivo(tipo, rotulo) {
+  function arquivo(tipo) {
     if (!entradas[tipo]) entradas[tipo] = h('input', { type: 'file', accept: 'application/pdf,image/jpeg,image/png' });
-    return h('div', {}, [h('label', { text: rotulo }), entradas[tipo]]);
+    return h('div', {}, [h('label', { text: ROTULOS[tipo] }), entradas[tipo]]);
   }
   function tipos() {
-    return (junto.checked ? ['anexos123'] : ['anexo1', 'anexo2', 'anexo3']).concat(['anexo4', 'anexo5']);
+    if (!defesa) return ['anexo1', 'anexo5'];
+    return (junto.checked ? ['anexos23'] : ['anexo2', 'anexo3']).concat(['anexo4']);
   }
   var ROTULOS = {
-    anexos123: 'Anexos I, II e III assinados, em um arquivo *', anexo1: 'Anexo I – Formalização, assinado *',
-    anexo2: 'Anexo II – Requerimento de banca, assinado *', anexo3: 'Anexo III – Declaração de autoria, assinada *',
-    anexo4: 'Anexo IV – Relatório de frequência (mínimo de 75%) *', anexo5: 'Anexo V – Convite ao coorientador (se houver)'
+    anexo1: 'Anexo I – Formalização, assinado *', anexo5: 'Anexo V – Convite ao coorientador (se houver)',
+    anexos23: 'Anexos II e III assinados, em um arquivo *', anexo2: 'Anexo II – Requerimento de banca, assinado *',
+    anexo3: 'Anexo III – Declaração de autoria, assinada *', anexo4: 'Anexo IV – Relatório de frequência (mínimo de 75%) *'
   };
-  function pintarArquivos() { mostrar(caixaArquivos, tipos().map(function (t) { return arquivo(t, ROTULOS[t]); })); }
+  function pintarArquivos() { mostrar(caixaArquivos, tipos().map(arquivo)); }
   pintarArquivos();
 
-  var botaoEnviar = h('button', { class: 'btn', text: aberta ? 'Enviar inscrição' : 'Inscrições fechadas', disabled: !aberta });
+  var botaoEnviar = h('button', { class: 'btn', text: aberta ? 'Enviar' : 'Período fechado', disabled: !aberta });
   botaoEnviar.onclick = function () { enviar(tipos(), entradas, botaoEnviar, avisoEnviar); };
 
+  function baixarAnexos(quais, nome) {
+    return function () {
+      if (conferir(avisoGerar)) gerarAnexos(dados(), nomeCurso(), INFO.semestre, brasao, quais).save(nome + ' - ' + dados().nome + '.pdf');
+    };
+  }
+
+  var campos1 = [h('span', { class: 'passo', text: '1. Seus dados' }),
+    h('label', { for: 'curso', text: 'Curso *' }), sel,
+    campo('nome', 'Nome completo *'), campo('matricula', 'Matrícula *'), campo('email', 'E-mail *', 'email'), campo('telefone', 'Telefone *', 'tel'),
+    campo('titulo', defesa ? 'Título do trabalho *' : 'Título provisório *', 'textarea'),
+    h('h3', { text: 'Orientação', style: 'margin-top:16px' }),
+    campo('orientador', 'Orientador(a) *'), campo('orientadorTit', 'Titulação'), campo('orientadorEmail', 'E-mail do(a) orientador(a) *', 'email'),
+    campo('orientadorTel', 'Telefone do(a) orientador(a)', 'tel'), campo('coorientador', 'Coorientador(a), se houver')];
+  if (defesa) campos1.push(membro('avaliador1', 'Avaliador(a) 1 *'), membro('avaliador2', 'Avaliador(a) 2 *'), membro('suplente', 'Suplente *'));
+  else campos1.push(campo('cronograma', 'Cronograma de encontros de orientação', 'textarea', 'Ex.: quartas, 14h, sala dos professores'));
+
+  var anexos = [h('span', { class: 'passo', text: '2. Anexos para assinar' }),
+    h('p', { text: 'Gera os anexos preenchidos com os dados acima.' }),
+    h('button', { class: 'btn sec', text: 'Baixar anexos preenchidos', onclick: baixarAnexos(defesa ? [2, 3] : [1, 5], defesa ? 'Anexos II e III' : 'Formalização TCC') }),
+    h('button', { class: 'btn sec', text: 'Baixar folha de frequência (Anexo IV)', onclick: baixarAnexos([4], 'Frequência TCC') }),
+    h('p', { class: 'sub', style: 'margin-top:8px', text: defesa ? 'A folha de frequência é a que você preencheu durante a orientação.' : 'Guarde a folha de frequência: ela é preenchida a cada encontro e entregue na inscrição para defesa.' }),
+    avisoGerar];
+
   mostrar(app, [
-    cartao([h('p', { text: situacaoTexto() }),
+    cartao([h('p', {}, [h('a', { href: '#', text: '‹ Voltar' })]), h('p', { text: periodoTexto(etapa) }),
       h('div', { class: 'info', text: 'Como funciona: 1) preencha os dados; 2) baixe os anexos já preenchidos e colha as assinaturas (gov.br ou à mão e escaneado); 3) volte aqui, anexe e envie. O que você digitar fica salvo neste aparelho.' })]),
-    cartao([h('span', { class: 'passo', text: '1. Seus dados' }),
-      h('label', { for: 'curso', text: 'Curso *' }), sel,
-      campo('nome', 'Nome completo *'), campo('matricula', 'Matrícula *'), campo('email', 'E-mail *', 'email'), campo('telefone', 'Telefone *', 'tel'),
-      campo('titulo', 'Título do trabalho *', 'textarea'),
-      h('h3', { text: 'Orientação', style: 'margin-top:16px' }),
-      campo('orientador', 'Orientador(a) *'), campo('orientadorTit', 'Titulação'), campo('orientadorEmail', 'E-mail do(a) orientador(a) *', 'email'),
-      campo('orientadorTel', 'Telefone do(a) orientador(a)', 'tel'), campo('coorientador', 'Coorientador(a), se houver'),
-      campo('cronograma', 'Cronograma de encontros de orientação', 'textarea', 'Ex.: quartas, 14h, sala dos professores'),
-      membro('avaliador1', 'Avaliador(a) 1 *'), membro('avaliador2', 'Avaliador(a) 2 *'), membro('suplente', 'Suplente *')]),
-    cartao([h('span', { class: 'passo', text: '2. Anexos para assinar' }),
-      h('p', { text: 'Gera um PDF com os anexos preenchidos com os dados acima.' }),
-      h('button', { class: 'btn sec', text: 'Baixar anexos preenchidos', onclick: function () {
-        if (conferir(avisoGerar)) gerarAnexos(dados(), nomeCurso(), INFO.semestre, brasao).save('Anexos TCC - ' + dados().nome + '.pdf');
-      } }), avisoGerar]),
+    defesa ? recuperacao() : null,
+    cartao(campos1),
+    cartao(anexos),
     cartao([h('span', { class: 'passo', text: '3. Enviar' }),
       h('p', { class: 'sub', text: 'PDF, JPG ou PNG, até 5 MB cada.' }),
-      h('label', { class: 'caixa' }, [junto, 'Os anexos I, II e III estão em um único arquivo']),
-      caixaArquivos, avisoEnviar, botaoEnviar]),
-    consulta()
+      defesa ? h('label', { class: 'caixa' }, [junto, 'Os anexos II e III estão em um único arquivo']) : null,
+      caixaArquivos, avisoEnviar, botaoEnviar])
   ]);
-}
-
-function situacaoTexto() {
-  if (INFO.estado === 'aberta') return 'Inscrições abertas até ' + INFO.fim + '.';
-  if (INFO.estado === 'antes') return 'As inscrições abrem em ' + INFO.inicio + ' e vão até ' + INFO.fim + '. Você já pode preencher e baixar os anexos.';
-  return 'Inscrições encerradas em ' + INFO.fim + '.';
 }
 
 function consulta() {
   var prot = h('input', { type: 'text', placeholder: 'Protocolo' }), mat = h('input', { type: 'text', placeholder: 'Matrícula' });
   var saida = h('div');
-  return cartao([h('h2', { text: 'Consultar inscrição' }), prot, h('div', { style: 'height:8px' }), mat,
+  return cartao([h('h2', { text: 'Consultar envio' }), prot, h('div', { style: 'height:8px' }), mat,
     h('button', { class: 'btn sec', text: 'Consultar', onclick: function () {
       mostrar(saida, h('div', { class: 'carrega', text: 'Consultando…' }));
       api('consultar', { protocolo: prot.value, matricula: mat.value }).then(function (r) {
-        mostrar(saida, r.ok ? h('div', { class: 'info', text: r.situacao + ' (enviada em ' + r.data + ')' + (r.motivo ? ' – ' + r.motivo : '') })
+        mostrar(saida, r.ok ? h('div', { class: 'info', text: r.etapa + ': ' + r.situacao + ' (enviada em ' + r.data + ')' + (r.motivo ? ' – ' + r.motivo : '') })
           : h('div', { class: 'erro', text: r.erro }));
       }).catch(function (e) { mostrar(saida, h('div', { class: 'erro', text: e.message })); });
     } }), saida]);
@@ -161,9 +220,12 @@ function base64(bytes) {
 
 var codigoEnvio = null;
 async function enviar(tipos, entradas, botao, aviso) {
-  function erro(t) { aviso.hidden = false; aviso.textContent = t; botao.disabled = false; botao.textContent = 'Enviar inscrição'; }
+  function erro(t) { aviso.hidden = false; aviso.textContent = t; botao.disabled = false; botao.textContent = 'Enviar'; }
   if (!conferir(aviso)) return;
   var d = dados(), lista = [], total = 0;
+  // o rascunho é o mesmo nas duas etapas: não mandar o que não é desta
+  if (ETAPA === 'formalizacao') d.avaliador1 = d.avaliador2 = d.suplente = '';
+  else d.cronograma = guardado.cronograma || '';
   for (var i = 0; i < tipos.length; i++) {
     var f = entradas[tipos[i]] && entradas[tipos[i]].files[0];
     if (!f) {
@@ -181,10 +243,10 @@ async function enviar(tipos, entradas, botao, aviso) {
   try {
     for (var j = 0; j < lista.length; j++) lista[j].bytes = new Uint8Array(await lista[j].file.arrayBuffer());
     var unico = '';
-    try { unico = base64(await juntarPdfs(d, nomeCurso(), INFO.semestre, lista, brasao)); } catch (e) { console.warn('PDF único não gerado', e); }
+    try { unico = base64(await juntarPdfs(d, nomeCurso(), INFO.semestre, lista, brasao, INFO.etapas[ETAPA].nome)); } catch (e) { console.warn('PDF único não gerado', e); }
     // o mesmo código nas repetições impede inscrição em duplicidade
     codigoEnvio = codigoEnvio || (Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12));
-    var r = await api('enviar', { codigo: codigoEnvio, curso: campos.curso.value, dados: d, unico: unico,
+    var r = await api('enviar', { codigo: codigoEnvio, etapa: ETAPA, curso: campos.curso.value, dados: d, unico: unico,
       arquivos: lista.map(function (a) { return { tipo: a.tipo, base64: base64(a.bytes) }; }) });
     if (!r.ok) return erro(r.erro);
     codigoEnvio = null;
@@ -193,9 +255,9 @@ async function enviar(tipos, entradas, botao, aviso) {
 }
 
 function comprovante(r, d) {
-  mostrar(app, h('div', { class: 'cartao ok' }, [h('div', { class: 'check', text: '✓' }), h('h2', { text: 'Inscrição recebida' }),
+  mostrar(app, h('div', { class: 'cartao ok' }, [h('div', { class: 'check', text: '✓' }), h('h2', { text: INFO.etapas[ETAPA].nome + ': recebido' }),
     h('p', { text: d.nome + ' – ' + nomeCurso() }), h('div', { class: 'protocolo', text: r.protocolo }), h('p', { class: 'sub', text: r.data }),
-    h('p', { text: 'Anote o protocolo. O resultado (deferida ou indeferida) segue o cronograma do edital.' }),
+    h('p', { text: ETAPA === 'formalizacao' ? 'Guarde o protocolo: com ele os dados são aproveitados na inscrição para defesa.' : 'Anote o protocolo. O resultado (deferida ou indeferida) segue o cronograma do edital.' }),
     h('button', { class: 'btn sec', text: 'Imprimir / salvar comprovante', onclick: function () { print(); } })]));
   window.scrollTo(0, 0);
 }
@@ -204,7 +266,7 @@ api('info').then(function (r) {
   if (!r.ok) throw new Error(r.erro);
   INFO = r;
   document.getElementById('sub').textContent = 'Cursos de graduação · IFTO Campus Gurupi · ' + r.semestre;
-  return carregarBrasao().then(function (b) { brasao = b; formulario(); });
+  return carregarBrasao().then(function (b) { brasao = b; window.onhashchange = rotas; rotas(); });
 }).catch(falha);
 </script>
 </body>

@@ -10,7 +10,7 @@
 <body class="gestor">
 <header class="topo"><h1>TCC – área do gestor</h1><p>Gerência de Ensino – Campus Gurupi</p></header>
 <nav class="abas" id="abas" hidden><div class="dentro">
-  <button data-aba="formalizacao">Formalizações</button><button data-aba="defesa">Defesas</button><button data-aba="cfg">Configurações</button>
+  <button data-aba="formalizacao">Solicitações de início</button><button data-aba="defesa">Defesas</button><button data-aba="alunos">Alunos</button><button data-aba="cfg">Configurações</button>
   <button class="sair" data-aba="sair">Sair</button>
 </div></nav>
 <main id="app"><div class="carrega">Carregando…</div></main>
@@ -68,6 +68,7 @@ abas.onclick = function (e) {
 function pintar() {
   Array.prototype.forEach.call(abas.querySelectorAll('button'), function (b) { b.className = b.getAttribute('data-aba') === atual ? 'on' : b.getAttribute('data-aba') === 'sair' ? 'sair' : ''; });
   if (atual === 'cfg') return configuracoes();
+  if (atual === 'alunos') return alunos();
   inscricoes();
 }
 
@@ -86,7 +87,8 @@ function item(i) {
   return h('div', { class: 'doc' }, [
     h('div', { class: 'quem' }, [
       h('div', { class: 'nome' }, [i.nome + ' ', h('span', { class: 'selo' + (i.situacao === 'Deferida' ? '' : i.situacao === 'Indeferida' ? ' duvida' : ' neutro'), text: i.situacao })]),
-      h('div', { class: 'disc', text: i.protocolo + ' · ' + i.matricula + ' · ' + i.data + (i.enviado ? ' · enviada à coordenação em ' + i.enviado : '') }),
+      h('div', { class: 'disc', text: i.matricula + ' · ' + i.data + (i.enviado ? ' · enviada à coordenação em ' + i.enviado : '') }),
+      i.naLista === 'NÃO' ? h('div', { class: 'obs-interna', text: 'Matrícula fora da lista de alunos: confira' }) : null,
       h('div', { class: 'disc', text: 'Orientação: ' + i.orientador + ' · ' + i.titulo }),
       i.etapa === 'defesa' ? h('div', { class: 'disc', text: formalizou(i) }) : null,
       h('div', { class: 'disc' }, [link(i.unico, 'PDF completo'), i.unico ? ' · ' : 'Sem PDF único (confira a pasta) · ', link(i.pasta, 'Pasta com os originais')])
@@ -96,7 +98,7 @@ function item(i) {
         h('button', { class: 'btn peq', text: 'Deferir', onclick: function () { motivo.value = ''; decidir('Deferida'); } }),
         h('button', { class: 'btn peq perigo', text: 'Indeferir', onclick: function () { decidir('Indeferida'); } })]), aviso]),
     h('div', { style: 'flex-basis:100%;text-align:right' }, [h('button', { class: 'na', text: 'Excluir', onclick: function () {
-      if (!confirm('Excluir o envio ' + i.protocolo + ' de ' + i.nome + '?\n\nA pasta com os documentos vai para a lixeira do Drive.')) return;
+      if (!confirm('Excluir o envio de ' + i.nome + ' (' + i.data + ')?\n\nA pasta com os documentos vai para a lixeira do Drive.')) return;
       chamar('excluir', { protocolo: i.protocolo }).then(carregar).catch(function (e) { alert(e.message); });
     } })])
   ]);
@@ -117,7 +119,7 @@ async function arquivoUnico(curso, lista, avisar) {
   var y = cabecalhoPdf(capa, brasao, [titulo, curso.nome]);
   capa.setFont('times', 'normal').setFontSize(11);
   lista.forEach(function (i, n) {
-    var l = capa.splitTextToSize((n + 1) + '. ' + i.nome + ' (' + i.matricula + ') – ' + i.situacao + '. Orientação: ' + i.orientador + '. Protocolo ' + i.protocolo + '.', 170);
+    var l = capa.splitTextToSize((n + 1) + '. ' + i.nome + ' (' + i.matricula + ') – ' + i.situacao + '. Orientação: ' + i.orientador + '.', 170);
     if (y + l.length * 5.5 > 280) { capa.addPage(); y = 20; }
     capa.text(l, 20, y);
     y += l.length * 5.5 + 2;
@@ -137,7 +139,7 @@ async function arquivoUnico(curso, lista, avisar) {
 
 function formalizou(i) {
   var f = P.inscricoes.filter(function (x) { return x.etapa === 'formalizacao' && x.matricula === i.matricula && x.situacao !== 'Substituída'; }).pop();
-  return f ? 'Formalização: ' + f.protocolo + ' (' + f.situacao + ')' : 'Sem formalização registrada no site';
+  return f ? 'Solicitação de início: ' + f.situacao + ' (' + f.data + ')' : 'Sem solicitação de início registrada no site';
 }
 
 function daEtapa() { return P.inscricoes.filter(function (i) { return i.etapa === atual && i.atual; }); }
@@ -149,7 +151,7 @@ function inscricoes() {
   var blocos = [cartao([
     h('span', { class: 'estado ' + (etapa.estado === 'aberta' ? 'aberta' : 'fechada'), text: estados[etapa.estado] }),
     h('p', { class: 'sub', style: 'margin-top:8px', text: (etapa.inicio ? etapa.inicio + ' até ' + etapa.fim : 'Período a definir') + ' · ' + validas.length + ' envio(s) em ' + P.config.semestre }),
-    h('p', {}, [link(new URL('index.html#' + atual, location.href).href, 'Endereço para os alunos (esta etapa)')]),
+    h('p', {}, [link(new URL('index.html#' + (atual === 'defesa' ? 'defesa' : 'solicitacao'), location.href).href, 'Endereço para os alunos (esta etapa)')]),
     h('button', { class: 'btn sec peq', text: 'PDF do resultado (para publicar)', onclick: resultado }), ' ',
     h('button', { class: 'btn sec peq', text: 'Atualizar', onclick: carregar })
   ])];
@@ -196,7 +198,7 @@ function inscricoes() {
 function resultado() {
   carregarBrasao().then(function (brasao) {
     var doc = new jspdf.jsPDF({ unit: 'mm', format: 'a4' });
-    var y = cabecalhoPdf(doc, brasao, [(atual === 'defesa' ? 'RESULTADO DAS INSCRIÇÕES PARA DEFESA DE TCC – ' : 'FORMALIZAÇÕES DE TCC – ') + P.config.semestre]);
+    var y = cabecalhoPdf(doc, brasao, [(atual === 'defesa' ? 'RESULTADO DAS INSCRIÇÕES PARA DEFESA DE TCC – ' : 'SOLICITAÇÕES DE INÍCIO DE TCC – ') + P.config.semestre]);
     function linha(t, negrito) {
       doc.setFont('times', negrito ? 'bold' : 'normal').setFontSize(11);
       var l = doc.splitTextToSize(t, 170);
@@ -214,7 +216,7 @@ function resultado() {
     });
     var pendentes = daEtapa().filter(function (i) { return i.situacao === 'Recebida'; }).length;
     if (pendentes && !confirm('Há ' + pendentes + ' inscrição(ões) sem decisão, que ficam fora da lista. Gerar assim mesmo?')) return;
-    doc.save((atual === 'defesa' ? 'Resultado defesas TCC ' : 'Resultado formalizações TCC ') + P.config.semestre.replace('/', '.') + '.pdf');
+    doc.save((atual === 'defesa' ? 'Resultado defesas TCC ' : 'Resultado solicitações de início TCC ') + P.config.semestre.replace('/', '.') + '.pdf');
   });
 }
 
@@ -232,7 +234,7 @@ function configuracoes() {
   var campos = P.cursos.map(function (x) { emails[x.id] = texto(x.emails); return h('div', {}, [h('label', { text: x.nome }), emails[x.id]]); });
   var aviso = h('div');
   mostrar(app, [cartao([h('h2', { text: 'Semestre' }), sem]),
-  cartao([h('h2', { text: 'Formalização' }), h('p', { class: 'sub', text: 'Datas em branco: o site mostra "período a definir".' }),
+  cartao([h('h2', { text: 'Solicitação de início do TCC' }), h('p', { class: 'sub', text: 'Datas em branco: o site mostra "período a definir".' }),
     h('label', { text: 'Início (dd/mm/aaaa hh:mm)' }), fIni, h('label', { text: 'Fim (dd/mm/aaaa hh:mm)' }), fFim,
     h('label', { text: 'Situação' }), fSit]),
   cartao([h('h2', { text: 'Inscrição para defesa' }),
@@ -247,6 +249,72 @@ function configuracoes() {
       cursos: P.cursos.map(function (x) { return { id: x.id, emails: emails[x.id].value }; })
     }).then(function () { atual = 'formalizacao'; carregar(); }).catch(function (e) { mostrar(aviso, erro(e.message)); });
   } })]);
+}
+
+var COLUNAS = {
+  matricula: ['matricula'], nome: ['nome', 'nome do aluno', 'aluno', 'estudante'], curso: ['descricao do curso', 'curso'],
+  nasc: ['data de nascimento', 'data nascimento', 'nascimento', 'dt. nascimento'],
+  email: ['e-mail', 'email', 'e-mail academico', 'email academico', 'e-mail pessoal', 'email pessoal'],
+  telefone: ['telefone', 'celular', 'telefone celular'], situacao: ['situacao no curso', 'situacao']
+};
+var ATIVAS = ['matriculado', 'matricula vinculo institucional'];
+function semAcento(v) { return String(v == null ? '' : v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase(); }
+function dataTexto(v) {
+  if (v instanceof Date) { var p = function (n) { return (n < 10 ? '0' : '') + n; }; var d = new Date(v.getTime() + 43200000); return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear(); }
+  var s = String(v == null ? '' : v).trim(), m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? m[3] + '/' + m[2] + '/' + m[1] : s;
+}
+function carregarLeitor() {
+  if (window.XLSX) return Promise.resolve();
+  return new Promise(function (ok, no) {
+    document.head.appendChild(h('script', { src: 'lib/xlsx.full.min.js', onload: ok, onerror: function () { no(new Error('Não consegui carregar o leitor de planilhas.')); } }));
+  });
+}
+/** Lê o relatório (xlsx, xls ou csv). Só entram alunos ativos, quando há coluna de situação. */
+function lerAlunos(arquivo) {
+  return carregarLeitor().then(function () { return arquivo.arrayBuffer(); }).then(function (buf) {
+    var wb = XLSX.read(buf, { type: 'array', cellDates: true, raw: /\.csv$/i.test(arquivo.name) });
+    var m = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' });
+    var li = -1, idx = {};
+    for (var i = 0; i < Math.min(m.length, 15) && li < 0; i++) if (m[i].map(semAcento).indexOf('matricula') >= 0) li = i;
+    if (li < 0) throw new Error('Não achei a coluna "Matrícula" no arquivo.');
+    var cab = m[li].map(semAcento);
+    Object.keys(COLUNAS).forEach(function (k) { idx[k] = -1; COLUNAS[k].some(function (n) { var j = cab.indexOf(n); if (j >= 0) idx[k] = j; return j >= 0; }); });
+    [['nome', 'Nome'], ['curso', 'Curso'], ['nasc', 'Data de Nascimento']].forEach(function (c) { if (idx[c[0]] < 0) throw new Error('Falta a coluna "' + c[1] + '" no arquivo.'); });
+    var lista = [];
+    m.slice(li + 1).forEach(function (r) {
+      var val = function (k) { return idx[k] < 0 ? '' : String(r[idx[k]] == null ? '' : r[idx[k]]).trim(); };
+      if (!val('matricula') || (val('situacao') && ATIVAS.indexOf(semAcento(val('situacao'))) < 0)) return;
+      lista.push({ matricula: val('matricula'), nome: val('nome'), curso: val('curso'), nasc: dataTexto(r[idx.nasc]), email: val('email'), telefone: val('telefone') });
+    });
+    if (!lista.length) throw new Error('O arquivo não tem alunos ativos.');
+    return lista;
+  });
+}
+
+function alunos() {
+  var aviso = h('div');
+  var entrada = h('input', { type: 'file', accept: '.xlsx,.xls,.csv' });
+  entrada.onchange = function () {
+    var f = entrada.files[0];
+    if (!f) return;
+    mostrar(aviso, h('div', { class: 'carrega', text: 'Lendo e enviando a lista…' }));
+    lerAlunos(f).then(function (lista) { return chamar('importarAlunos', { alunos: lista }); }).then(function (r) {
+      return chamar('painel').then(function (p) {
+        P = p;
+        alunos();
+        app.appendChild(h('div', { class: 'info', text: r.lidos + ' aluno(s) importado(s).' + (r.semNasc ? ' ' + r.semNasc + ' sem data de nascimento: o site não preenche os dados deles.' : '') +
+          (r.ignorados ? ' ' + r.ignorados + ' linha(s) de outros cursos ou incompletas foram ignoradas.' : '') }));
+      });
+    }).catch(function (e) { entrada.value = ''; mostrar(aviso, erro(e.message)); });
+  };
+  var total = P.cursos.reduce(function (n, c) { return n + (P.alunos[c.id] || 0); }, 0);
+  mostrar(app, [cartao([h('h2', { text: 'Lista de alunos' }),
+    h('p', { class: 'sub', text: 'Serve para o site preencher os dados quando o aluno digita a matrícula e a data de nascimento. Colunas: Matrícula, Nome, Curso (ou Descrição do Curso) e Data de Nascimento. E-mail, Telefone e Situação no Curso são opcionais. Enviar de novo substitui os alunos dos cursos que estiverem no arquivo.' }),
+    entrada, aviso]),
+    cartao([h('h2', { text: total + ' aluno(s) na lista' })].concat(P.cursos.map(function (c) {
+      return h('div', { class: 'resumo' }, [h('div', { text: c.nome }), h('div', { class: 'm', text: String(P.alunos[c.id] || 0) })]);
+    })))]);
 }
 
 if (token) carregar(); else login();

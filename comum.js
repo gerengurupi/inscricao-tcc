@@ -7,7 +7,7 @@ function api(acao, dados, tentativa) {
   tentativa = tentativa || 0;
   if (!url || /COLE_AQUI/.test(url)) return Promise.reject(new Error('O endereço do servidor ainda não foi configurado (arquivo config.js).'));
   var ctrl = new AbortController();
-  var limite = setTimeout(function () { ctrl.abort(); }, acao === 'enviar' ? 180000 : 45000);
+  var limite = setTimeout(function () { ctrl.abort(); }, /^(enviar|enviarCoordenacao|arquivos)$/.test(acao) ? 180000 : 45000);
   return fetch(url, { method: 'POST', body: JSON.stringify(Object.assign({ acao: acao }, dados || {})), signal: ctrl.signal })
     .then(function (r) {
       if (!r.ok) throw new Error('o servidor respondeu ' + r.status);

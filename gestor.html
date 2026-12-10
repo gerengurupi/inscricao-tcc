@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Gestor – Inscrição de TCC</title>
+<title>Gestor – TCC</title>
 <link rel="stylesheet" href="comum.css">
 </head>
 <body class="gestor">
-<header class="topo"><h1>Inscrição de TCC – área do gestor</h1><p>Gerência de Ensino – Campus Gurupi</p></header>
+<header class="topo"><h1>TCC – área do gestor</h1><p>Gerência de Ensino – Campus Gurupi</p></header>
 <nav class="abas" id="abas" hidden><div class="dentro">
-  <button data-aba="insc">Inscrições</button><button data-aba="cfg">Configurações</button>
+  <button data-aba="formalizacao">Formalizações</button><button data-aba="defesa">Defesas</button><button data-aba="cfg">Configurações</button>
   <button class="sair" data-aba="sair">Sair</button>
 </div></nav>
 <main id="app"><div class="carrega">Carregando…</div></main>
@@ -21,7 +21,7 @@
 <script src="pdfs.js"></script>
 <script>
 var app = document.getElementById('app'), abas = document.getElementById('abas');
-var token = sessionStorage.getItem('tcc-token') || '', P = null, atual = 'insc';
+var token = sessionStorage.getItem('tcc-token') || '', P = null, atual = 'formalizacao';
 
 function cartao(filhos) { return h('div', { class: 'cartao' }, filhos); }
 function erro(t) { return h('div', { class: 'erro', text: t }); }
@@ -87,6 +87,7 @@ function item(i) {
       h('div', { class: 'nome' }, [i.nome + ' ', h('span', { class: 'selo' + (i.situacao === 'Deferida' ? '' : i.situacao === 'Indeferida' ? ' duvida' : ' neutro'), text: i.situacao })]),
       h('div', { class: 'disc', text: i.protocolo + ' · ' + i.matricula + ' · ' + i.data + (i.enviado ? ' · enviada à coordenação em ' + i.enviado : '') }),
       h('div', { class: 'disc', text: 'Orientação: ' + i.orientador + ' · ' + i.titulo }),
+      i.etapa === 'defesa' ? h('div', { class: 'disc', text: formalizou(i) }) : null,
       h('div', { class: 'disc' }, [link(i.unico, 'PDF completo'), i.unico ? ' · ' : 'Sem PDF único (confira a pasta) · ', link(i.pasta, 'Pasta com os originais')])
     ]),
     i.situacao === 'Substituída' ? h('div', { class: 'disc', text: i.motivo }) : h('div', { class: 'nota' }, [motivo,
@@ -96,26 +97,34 @@ function item(i) {
   ]);
 }
 
+function formalizou(i) {
+  var f = P.inscricoes.filter(function (x) { return x.etapa === 'formalizacao' && x.matricula === i.matricula && x.situacao !== 'Substituída'; }).pop();
+  return f ? 'Formalização: ' + f.protocolo + ' (' + f.situacao + ')' : 'Sem formalização registrada no site';
+}
+
+function daEtapa() { return P.inscricoes.filter(function (i) { return i.etapa === atual && i.atual; }); }
+
 function inscricoes() {
-  var validas = P.inscricoes.filter(function (i) { return i.situacao !== 'Substituída'; });
-  var estados = { antes: 'Ainda não abriu', aberta: 'Inscrições abertas', encerrada: 'Encerradas' };
+  var etapa = P.etapas[atual];
+  var validas = daEtapa().filter(function (i) { return i.situacao !== 'Substituída'; });
+  var estados = { antes: 'Ainda não abriu', aberta: 'Aberta', encerrada: 'Fechada' };
   var blocos = [cartao([
-    h('span', { class: 'estado ' + (P.estado === 'aberta' ? 'aberta' : 'fechada'), text: estados[P.estado] }),
-    h('p', { class: 'sub', style: 'margin-top:8px', text: P.config.inicio + ' até ' + P.config.fim + ' · ' + validas.length + ' inscrição(ões)' }),
-    h('p', {}, [link(new URL('index.html', location.href).href, 'Endereço para os alunos')]),
+    h('span', { class: 'estado ' + (etapa.estado === 'aberta' ? 'aberta' : 'fechada'), text: estados[etapa.estado] }),
+    h('p', { class: 'sub', style: 'margin-top:8px', text: (etapa.inicio ? etapa.inicio + ' até ' + etapa.fim : 'Período a definir') + ' · ' + validas.length + ' envio(s) em ' + P.config.semestre }),
+    h('p', {}, [link(new URL('index.html#' + atual, location.href).href, 'Endereço para os alunos (esta etapa)')]),
     h('button', { class: 'btn sec peq', text: 'PDF do resultado (para publicar)', onclick: resultado }), ' ',
     h('button', { class: 'btn sec peq', text: 'Atualizar', onclick: carregar })
   ])];
   P.cursos.forEach(function (c) {
-    var lista = P.inscricoes.filter(function (i) { return i.curso === c.id; });
+    var lista = daEtapa().filter(function (i) { return i.curso === c.id; });
     var n = lista.filter(function (i) { return i.situacao !== 'Substituída'; }).length;
     var aviso = h('div');
     var botao = h('button', { class: 'btn peq', text: 'Enviar à coordenação', disabled: !n });
     botao.onclick = function () {
       if (!c.emails) return mostrar(aviso, erro('Cadastre o e-mail da coordenação em Configurações.'));
-      if (!confirm('Enviar ' + n + ' inscrição(ões) de ' + c.nome + ' para ' + c.emails + '?')) return;
+      if (!confirm('Enviar ' + n + ' envio(s) de ' + c.nome + ' para ' + c.emails + '?')) return;
       botao.disabled = true;
-      chamar('enviarCoordenacao', { curso: c.id }).then(carregar).catch(function (e) { botao.disabled = false; mostrar(aviso, erro(e.message)); });
+      chamar('enviarCoordenacao', { curso: c.id, etapa: atual }).then(carregar).catch(function (e) { botao.disabled = false; mostrar(aviso, erro(e.message)); });
     };
     blocos.push(cartao([h('h2', { text: c.nome + ' (' + n + ')' }), botao, aviso].concat(lista.map(item))));
   });
@@ -125,7 +134,7 @@ function inscricoes() {
 function resultado() {
   carregarBrasao().then(function (brasao) {
     var doc = new jspdf.jsPDF({ unit: 'mm', format: 'a4' });
-    var y = cabecalhoPdf(doc, brasao, ['RESULTADO DAS INSCRIÇÕES PARA DEFESA DE TCC – ' + P.config.semestre]);
+    var y = cabecalhoPdf(doc, brasao, [(atual === 'defesa' ? 'RESULTADO DAS INSCRIÇÕES PARA DEFESA DE TCC – ' : 'FORMALIZAÇÕES DE TCC – ') + P.config.semestre]);
     function linha(t, negrito) {
       doc.setFont('times', negrito ? 'bold' : 'normal').setFontSize(11);
       var l = doc.splitTextToSize(t, 170);
@@ -134,16 +143,16 @@ function resultado() {
       y += l.length * 5.5 + 1;
     }
     P.cursos.forEach(function (c) {
-      var lista = P.inscricoes.filter(function (i) { return i.curso === c.id && (i.situacao === 'Deferida' || i.situacao === 'Indeferida'); })
+      var lista = daEtapa().filter(function (i) { return i.curso === c.id && (i.situacao === 'Deferida' || i.situacao === 'Indeferida'); })
         .sort(function (a, b) { return a.nome.localeCompare(b.nome, 'pt-BR'); });
       if (!lista.length) return;
       y += 3;
       linha(c.nome, true);
       lista.forEach(function (i) { linha(i.nome + ' – ' + i.situacao + (i.situacao === 'Indeferida' ? ': ' + i.motivo : '')); });
     });
-    var pendentes = P.inscricoes.filter(function (i) { return i.situacao === 'Recebida'; }).length;
+    var pendentes = daEtapa().filter(function (i) { return i.situacao === 'Recebida'; }).length;
     if (pendentes && !confirm('Há ' + pendentes + ' inscrição(ões) sem decisão, que ficam fora da lista. Gerar assim mesmo?')) return;
-    doc.save('Resultado inscrições TCC ' + P.config.semestre.replace('/', '.') + '.pdf');
+    doc.save((atual === 'defesa' ? 'Resultado defesas TCC ' : 'Resultado formalizações TCC ') + P.config.semestre.replace('/', '.') + '.pdf');
   });
 }
 
@@ -153,11 +162,18 @@ function configuracoes() {
   var sem = texto(c.semestre), ini = texto(c.inicio), fim = texto(c.fim);
   var sit = h('select', {}, [['AUTOMÁTICA', 'Pelas datas'], ['ABERTA', 'Aberta agora'], ['FECHADA', 'Fechada']].map(function (o) { return h('option', { value: o[0], text: o[1] }); }));
   sit.value = c.situacao;
+  var fIni = texto(c.formInicio), fFim = texto(c.formFim);
+  var fSit = h('select', {}, [['AUTOMÁTICA', 'Pelas datas'], ['ABERTA', 'Aberta agora'], ['FECHADA', 'Fechada']].map(function (o) { return h('option', { value: o[0], text: o[1] }); }));
+  fSit.value = c.formSituacao;
   var cada = h('input', { type: 'checkbox', checked: c.avisarCada === 'SIM' });
   var emails = {};
   var campos = P.cursos.map(function (x) { emails[x.id] = texto(x.emails); return h('div', {}, [h('label', { text: x.nome }), emails[x.id]]); });
   var aviso = h('div');
-  mostrar(app, [cartao([h('h2', { text: 'Período' }), h('label', { text: 'Semestre' }), sem,
+  mostrar(app, [cartao([h('h2', { text: 'Semestre' }), sem]),
+  cartao([h('h2', { text: 'Formalização' }), h('p', { class: 'sub', text: 'Datas em branco: o site mostra "período a definir".' }),
+    h('label', { text: 'Início (dd/mm/aaaa hh:mm)' }), fIni, h('label', { text: 'Fim (dd/mm/aaaa hh:mm)' }), fFim,
+    h('label', { text: 'Situação' }), fSit]),
+  cartao([h('h2', { text: 'Inscrição para defesa' }),
     h('label', { text: 'Início (dd/mm/aaaa hh:mm)' }), ini, h('label', { text: 'Fim (dd/mm/aaaa hh:mm)' }), fim,
     h('label', { text: 'Situação' }), sit]),
   cartao([h('h2', { text: 'Coordenações' }), h('p', { class: 'sub', text: 'Use contas Google (as do IFTO servem). Mais de um e-mail: separe com ponto e vírgula.' })]
@@ -165,9 +181,9 @@ function configuracoes() {
   aviso,
   h('button', { class: 'btn', text: 'Salvar', onclick: function () {
     chamar('salvarConfig', {
-      config: { semestre: sem.value, inicio: ini.value, fim: fim.value, situacao: sit.value, avisarCada: cada.checked ? 'SIM' : 'NÃO' },
+      config: { semestre: sem.value, inicio: ini.value, fim: fim.value, situacao: sit.value, formInicio: fIni.value, formFim: fFim.value, formSituacao: fSit.value, avisarCada: cada.checked ? 'SIM' : 'NÃO' },
       cursos: P.cursos.map(function (x) { return { id: x.id, emails: emails[x.id].value }; })
-    }).then(function () { atual = 'insc'; carregar(); }).catch(function (e) { mostrar(aviso, erro(e.message)); });
+    }).then(function () { atual = 'formalizacao'; carregar(); }).catch(function (e) { mostrar(aviso, erro(e.message)); });
   } })]);
 }
 

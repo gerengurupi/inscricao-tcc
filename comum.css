@@ -215,3 +215,5 @@ ul.aprender li::before { content:"✓"; position:absolute; left:4px; color:var(-
   header.topo, .rodape-site, .nao-imprime { display:none !important; }
   body { background:#fff; }
 }
+
+.btn.sec:disabled { background:#fff; color:#9aa59e; border-color:#cfd8d2; }

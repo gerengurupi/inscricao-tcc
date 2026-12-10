@@ -10,7 +10,7 @@
   textarea { min-height:64px; resize:vertical; }
   input[type=file] { width:100%; font:inherit; padding:10px; border:2px dashed var(--linha); border-radius:10px; background:#fff; }
   .passo { display:inline-block; background:var(--verde); color:#fff; border-radius:20px; padding:2px 11px; font-size:.8rem; font-weight:800; margin-bottom:8px; }
-  .protocolo { font-size:1.6rem; font-weight:800; letter-spacing:1px; }
+  .matricula { font-size:1.6rem; font-weight:800; letter-spacing:1px; }
 </style>
 </head>
 <body>
@@ -64,7 +64,7 @@ function dados() {
   return d;
 }
 
-var OBRIGATORIOS = ['nome', 'matricula', 'email', 'telefone', 'titulo', 'orientador', 'orientadorEmail'];
+var OBRIGATORIOS = ['matricula', 'nascimento', 'nome', 'email', 'telefone', 'titulo', 'orientador', 'orientadorEmail'];
 var DA_BANCA = ['avaliador1Nome', 'avaliador2Nome', 'suplenteNome'];
 function conferir(aviso) {
   var falta = OBRIGATORIOS.concat(ETAPA === 'defesa' ? DA_BANCA : []).filter(function (k) { return !campos[k].value.trim(); });
@@ -79,7 +79,7 @@ function conferir(aviso) {
 function nomeCurso() { var s = campos.curso; return s.options[s.selectedIndex].text; }
 
 var DESCRICAO = {
-  formalizacao: 'No começo da orientação: Anexo I (Registro de Formalização).',
+  formalizacao: 'No começo da orientação: Anexo I (solicitação de início do TCC).',
   defesa: 'Depois de cumprida a carga horária do TCC: banca, declaração de autoria e frequência.'
 };
 
@@ -91,41 +91,72 @@ function periodoTexto(e) {
   return 'Encerrada em ' + p.fim + '.';
 }
 
-/** Primeira tela: escolha da etapa. */
+// nome que aparece no endereço -> etapa no servidor
+var ROTAS = { solicitacao: 'formalizacao', formalizacao: 'formalizacao', defesa: 'defesa' };
+
+/** Primeira tela: escolha da etapa. Fora do período, a etapa fica cinza e não abre. */
 function inicio() {
   campos = {};
   document.getElementById('cabecalho').textContent = 'Trabalho de Conclusão de Curso';
   mostrar(app, [cartao([h('h2', { text: 'O que você vai fazer?' })].concat(['formalizacao', 'defesa'].map(function (e, i) {
-    return h('button', { class: 'opcao', onclick: function () { location.hash = e; } }, [
+    var aberta = INFO.etapas[e].estado === 'aberta';
+    return h('button', { class: 'opcao' + (aberta ? '' : ' bloqueada'), 'data-etapa': e, disabled: !aberta,
+      onclick: function () { location.hash = e === 'formalizacao' ? 'solicitacao' : e; } }, [
       h('div', {}, [h('div', { class: 'tit', text: (i + 1) + '. ' + INFO.etapas[e].nome }),
-        h('div', { class: 'det', text: DESCRICAO[e] }), h('div', { class: 'det', text: periodoTexto(e) })]),
-      h('span', { class: 'seta', text: '›' })]);
+        h('div', { class: 'det', text: DESCRICAO[e] }), h('div', { class: 'det prazo', text: periodoTexto(e) })]),
+      h('span', { class: 'seta', text: aberta ? '›' : '🔒' })]);
   }))), consulta()]);
 }
 
 function rotas() {
-  var e = location.hash.slice(1);
-  if (e !== 'formalizacao' && e !== 'defesa') return inicio();
+  var e = ROTAS[location.hash.slice(1)];
+  if (!e || INFO.etapas[e].estado !== 'aberta') return inicio();
   ETAPA = e;
   formulario();
   window.scrollTo(0, 0);
 }
 
-function recuperacao() {
-  var prot = h('input', { type: 'text', placeholder: 'Protocolo da formalização' }), aviso = h('div');
-  return cartao([h('h2', { text: 'Já fez a formalização aqui?' }),
-    h('p', { class: 'sub', text: 'Preencha a matrícula e o e-mail abaixo, informe o protocolo e traga os dados.' }),
-    prot,
-    h('button', { class: 'btn sec', text: 'Trazer meus dados', onclick: function () {
-      mostrar(aviso, h('div', { class: 'carrega', text: 'Buscando…' }));
-      api('recuperar', { protocolo: prot.value, matricula: campos.matricula.value, email: campos.email.value }).then(function (r) {
-        if (!r.ok) return mostrar(aviso, h('div', { class: 'erro', text: r.erro }));
-        Object.keys(r.dados).forEach(function (k) { if (campos[k]) campos[k].value = r.dados[k]; });
-        campos.curso.value = r.curso;
-        salvar();
-        mostrar(aviso, h('div', { class: 'info', text: 'Dados preenchidos. Confira e complete a banca.' }));
-      }).catch(function (e) { mostrar(aviso, h('div', { class: 'erro', text: e.message })); });
-    } }), aviso]);
+/** Campo de data com as barras colocadas sozinhas. */
+function campoData(chave, rotulo, aoCompletar) {
+  var bloco = campo(chave, rotulo, 'text', 'dd/mm/aaaa'), el = campos[chave];
+  el.setAttribute('inputmode', 'numeric');
+  el.maxLength = 10;
+  el.oninput = function () {
+    var n = el.value.replace(/\D/g, '').slice(0, 8);
+    el.value = n.length > 4 ? n.slice(0, 2) + '/' + n.slice(2, 4) + '/' + n.slice(4) : n.length > 2 ? n.slice(0, 2) + '/' + n.slice(2) : n;
+    salvar();
+    if (n.length === 8 && aoCompletar) aoCompletar();
+  };
+  return bloco;
+}
+
+/** Matrícula + data de nascimento: o servidor devolve os dados para preencher o formulário. */
+function identificacao() {
+  var aviso = h('div'), buscado = '';
+  function buscar(forcar) {
+    var mat = campos.matricula.value.trim(), nasc = campos.nascimento.value;
+    if (mat.length < 5 || nasc.length !== 10) {
+      if (forcar) mostrar(aviso, h('div', { class: 'erro', text: 'Preencha a matrícula e a data de nascimento.' }));
+      return;
+    }
+    if (!forcar && buscado === mat + nasc) return;
+    buscado = mat + nasc;
+    mostrar(aviso, h('div', { class: 'carrega', text: 'Buscando os seus dados…' }));
+    api('identificar', { matricula: mat, nascimento: nasc }).then(function (r) {
+      if (!r.ok) { buscado = ''; return mostrar(aviso, h('div', { class: 'erro', text: r.erro })); }
+      if (!r.encontrado) return mostrar(aviso, h('div', { class: 'info', text: 'Não achamos os seus dados. Preencha os campos abaixo.' }));
+      Object.keys(r.dados).forEach(function (k) { if (campos[k] && r.dados[k]) campos[k].value = r.dados[k]; });
+      if (r.curso) campos.curso.value = r.curso;
+      salvar();
+      mostrar(aviso, h('div', { class: 'info', text: 'Dados preenchidos' + (r.solicitou ? ', inclusive os da sua solicitação de início' : '') + '. Confira e complete o que faltar.' }));
+    }).catch(function (e) { buscado = ''; mostrar(aviso, h('div', { class: 'erro', text: e.message })); });
+  }
+  var mat = campo('matricula', 'Matrícula *');
+  var nasc = campoData('nascimento', 'Data de nascimento *', function () { buscar(false); });
+  return cartao([h('span', { class: 'passo', text: '1. Identificação' }),
+    h('p', { class: 'sub', text: 'Digite a matrícula e a data de nascimento para o site preencher os seus dados.' }),
+    mat, nasc,
+    h('button', { class: 'btn sec', text: 'Buscar meus dados', onclick: function () { buscar(true); } }), aviso]);
 }
 
 function formulario() {
@@ -153,7 +184,7 @@ function formulario() {
     return (junto.checked ? ['anexos23'] : ['anexo2', 'anexo3']).concat(['anexo4']);
   }
   var ROTULOS = {
-    anexo1: 'Anexo I – Formalização, assinado *', anexo5: 'Anexo V – Convite ao coorientador (se houver)',
+    anexo1: 'Anexo I – Solicitação de início, assinado *', anexo5: 'Anexo V – Convite ao coorientador (se houver)',
     anexos23: 'Anexos II e III assinados, em um arquivo *', anexo2: 'Anexo II – Requerimento de banca, assinado *',
     anexo3: 'Anexo III – Declaração de autoria, assinada *', anexo4: 'Anexo IV – Relatório de frequência (mínimo de 75%) *'
   };
@@ -169,9 +200,10 @@ function formulario() {
     };
   }
 
-  var campos1 = [h('span', { class: 'passo', text: '1. Seus dados' }),
+  var quemSou = identificacao();
+  var campos1 = [h('span', { class: 'passo', text: '2. Seus dados' }),
     h('label', { for: 'curso', text: 'Curso *' }), sel,
-    campo('nome', 'Nome completo *'), campo('matricula', 'Matrícula *'), campo('email', 'E-mail *', 'email'), campo('telefone', 'Telefone *', 'tel'),
+    campo('nome', 'Nome completo *'), campo('email', 'E-mail *', 'email'), campo('telefone', 'Telefone *', 'tel'),
     campo('titulo', defesa ? 'Título do trabalho *' : 'Título provisório *', 'textarea'),
     h('h3', { text: 'Orientação', style: 'margin-top:16px' }),
     campo('orientador', 'Orientador(a) *'), campo('orientadorTit', 'Titulação'), campo('orientadorEmail', 'E-mail do(a) orientador(a) *', 'email'),
@@ -179,20 +211,20 @@ function formulario() {
   if (defesa) campos1.push(membro('avaliador1', 'Avaliador(a) 1 *'), membro('avaliador2', 'Avaliador(a) 2 *'), membro('suplente', 'Suplente *'));
   else campos1.push(campo('cronograma', 'Cronograma de encontros de orientação', 'textarea', 'Ex.: quartas, 14h, sala dos professores'));
 
-  var anexos = [h('span', { class: 'passo', text: '2. Anexos para assinar' }),
+  var anexos = [h('span', { class: 'passo', text: '3. Anexos para assinar' }),
     h('p', { text: 'Gera os anexos preenchidos com os dados acima.' }),
-    h('button', { class: 'btn sec', text: 'Baixar anexos preenchidos', onclick: baixarAnexos(defesa ? [2, 3] : [1, 5], defesa ? 'Anexos II e III' : 'Formalização TCC') }),
+    h('button', { class: 'btn sec', text: 'Baixar anexos preenchidos', onclick: baixarAnexos(defesa ? [2, 3] : [1, 5], defesa ? 'Anexos II e III' : 'Solicitação de início do TCC') }),
     h('button', { class: 'btn sec', text: 'Baixar folha de frequência (Anexo IV)', onclick: baixarAnexos([4], 'Frequência TCC') }),
     h('p', { class: 'sub', style: 'margin-top:8px', text: defesa ? 'A folha de frequência é a que você preencheu durante a orientação.' : 'Guarde a folha de frequência: ela é preenchida a cada encontro e entregue na inscrição para defesa.' }),
     avisoGerar];
 
   mostrar(app, [
     cartao([h('p', {}, [h('a', { href: '#', text: '‹ Voltar' })]), h('p', { text: periodoTexto(etapa) }),
-      h('div', { class: 'info', text: 'Como funciona: 1) preencha os dados; 2) baixe os anexos já preenchidos e colha as assinaturas (gov.br ou à mão e escaneado); 3) volte aqui, anexe e envie. O que você digitar fica salvo neste aparelho.' })]),
-    defesa ? recuperacao() : null,
+      h('div', { class: 'info', text: 'Como funciona: 1) informe a matrícula e a data de nascimento e confira os dados; 2) baixe os anexos já preenchidos e colha as assinaturas (gov.br ou à mão e escaneado); 3) volte aqui, anexe e envie. O que você digitar fica salvo neste aparelho.' })]),
+    quemSou,
     cartao(campos1),
     cartao(anexos),
-    cartao([h('span', { class: 'passo', text: '3. Enviar' }),
+    cartao([h('span', { class: 'passo', text: '4. Enviar' }),
       h('p', { class: 'sub', text: 'PDF, JPG ou PNG, até 5 MB cada.' }),
       defesa ? h('label', { class: 'caixa' }, [junto, 'Os anexos II e III estão em um único arquivo']) : null,
       caixaArquivos, avisoEnviar, botaoEnviar])
@@ -200,14 +232,16 @@ function formulario() {
 }
 
 function consulta() {
-  var prot = h('input', { type: 'text', placeholder: 'Protocolo' }), mat = h('input', { type: 'text', placeholder: 'Matrícula' });
+  var mat = h('input', { type: 'text', placeholder: 'Matrícula', id: 'consultaMat' });
+  var nasc = h('input', { type: 'text', placeholder: 'Data de nascimento (dd/mm/aaaa)', inputmode: 'numeric', id: 'consultaNasc' });
   var saida = h('div');
-  return cartao([h('h2', { text: 'Consultar envio' }), prot, h('div', { style: 'height:8px' }), mat,
+  return cartao([h('h2', { text: 'Consultar o que já enviei' }), mat, h('div', { style: 'height:8px' }), nasc,
     h('button', { class: 'btn sec', text: 'Consultar', onclick: function () {
       mostrar(saida, h('div', { class: 'carrega', text: 'Consultando…' }));
-      api('consultar', { protocolo: prot.value, matricula: mat.value }).then(function (r) {
-        mostrar(saida, r.ok ? h('div', { class: 'info', text: r.etapa + ': ' + r.situacao + ' (enviada em ' + r.data + ')' + (r.motivo ? ' – ' + r.motivo : '') })
-          : h('div', { class: 'erro', text: r.erro }));
+      api('consultar', { matricula: mat.value, nascimento: nasc.value }).then(function (r) {
+        mostrar(saida, r.ok ? r.envios.map(function (x) {
+          return h('div', { class: 'info', text: x.etapa + ': ' + x.situacao + ' (enviado em ' + x.data + ')' + (x.motivo ? ' – ' + x.motivo : '') });
+        }) : h('div', { class: 'erro', text: r.erro }));
       }).catch(function (e) { mostrar(saida, h('div', { class: 'erro', text: e.message })); });
     } }), saida]);
 }
@@ -256,8 +290,8 @@ async function enviar(tipos, entradas, botao, aviso) {
 
 function comprovante(r, d) {
   mostrar(app, h('div', { class: 'cartao ok' }, [h('div', { class: 'check', text: '✓' }), h('h2', { text: INFO.etapas[ETAPA].nome + ': recebido' }),
-    h('p', { text: d.nome + ' – ' + nomeCurso() }), h('div', { class: 'protocolo', text: r.protocolo }), h('p', { class: 'sub', text: r.data }),
-    h('p', { text: ETAPA === 'formalizacao' ? 'Guarde o protocolo: com ele os dados são aproveitados na inscrição para defesa.' : 'Anote o protocolo. O resultado (deferida ou indeferida) segue o cronograma do edital.' }),
+    h('p', { text: d.nome + ' – ' + nomeCurso() }), h('div', { class: 'matricula', text: 'Matrícula ' + r.matricula }), h('p', { class: 'sub', text: r.data }),
+    h('p', { text: ETAPA === 'formalizacao' ? 'Na inscrição para defesa, informe a matrícula e a data de nascimento: os dados são aproveitados.' : 'O resultado (deferida ou indeferida) segue o cronograma do edital. Consulte com a matrícula e a data de nascimento.' }),
     h('button', { class: 'btn sec', text: 'Imprimir / salvar comprovante', onclick: function () { print(); } })]));
   window.scrollTo(0, 0);
 }

@@ -160,16 +160,18 @@ async function juntarPdfs(d, curso, semestre, arquivos, brasao, titulo) {
       y += l.length * 5.5 + 2;
     });
   var saida = await PDFLib.PDFDocument.load(capa.output('arraybuffer'));
-  for (var i = 0; i < arquivos.length; i++) {
-    var bytes = arquivos[i].bytes;
-    if (bytes[0] === 0x25 && bytes[1] === 0x50) {
-      var org = await PDFLib.PDFDocument.load(bytes);          // PDF protegido gera erro: vai sem o PDF único
-      (await saida.copyPages(org, org.getPageIndices())).forEach(function (pg) { saida.addPage(pg); });
-    } else {
-      var img = bytes[0] === 0xFF ? await saida.embedJpg(bytes) : await saida.embedPng(bytes);
-      var esc = Math.min(555 / img.width, 802 / img.height, 1), w = img.width * esc, alt = img.height * esc;
-      saida.addPage([595, 842]).drawImage(img, { x: (595 - w) / 2, y: (842 - alt) / 2, width: w, height: alt });
-    }
-  }
+  for (var i = 0; i < arquivos.length; i++) await anexarArquivo(saida, arquivos[i].bytes);
   return saida.save();
+}
+
+/** Acrescenta um PDF, JPG ou PNG ao documento. PDF protegido gera erro. */
+async function anexarArquivo(saida, bytes) {
+  if (bytes[0] === 0x25 && bytes[1] === 0x50) {
+    var org = await PDFLib.PDFDocument.load(bytes);
+    (await saida.copyPages(org, org.getPageIndices())).forEach(function (pg) { saida.addPage(pg); });
+  } else {
+    var img = bytes[0] === 0xFF ? await saida.embedJpg(bytes) : await saida.embedPng(bytes);
+    var esc = Math.min(555 / img.width, 802 / img.height, 1), w = img.width * esc, alt = img.height * esc;
+    saida.addPage([595, 842]).drawImage(img, { x: (595 - w) / 2, y: (842 - alt) / 2, width: w, height: alt });
+  }
 }

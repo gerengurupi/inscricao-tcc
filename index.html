@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inscrição para defesa de TCC – IFTO Gurupi</title>
+<link rel="stylesheet" href="comum.css">
+<style>
+  input[type=email], input[type=tel], textarea { width:100%; font:inherit; padding:11px 12px; border:2px solid var(--linha); border-radius:10px; background:#fff; }
+  textarea { min-height:64px; resize:vertical; }
+  input[type=file] { width:100%; font:inherit; padding:10px; border:2px dashed var(--linha); border-radius:10px; background:#fff; }
+  .passo { display:inline-block; background:var(--verde); color:#fff; border-radius:20px; padding:2px 11px; font-size:.8rem; font-weight:800; margin-bottom:8px; }
+  .protocolo { font-size:1.6rem; font-weight:800; letter-spacing:1px; }
+</style>
+</head>
+<body>
+<header class="topo"><h1>Inscrição para defesa de TCC</h1><p id="sub">IFTO – Campus Gurupi</p></header>
+<main id="app"><div class="carrega">Carregando…</div></main>
+<div class="rodape-site">Gerência de Ensino – Campus Gurupi</div>
+
+<script src="config.js"></script>
+<script src="comum.js"></script>
+<script src="lib/jspdf.umd.min.js"></script>
+<script src="lib/pdf-lib.min.js"></script>
+<script src="pdfs.js"></script>
+<script>
+var app = document.getElementById('app'), INFO, brasao;
+var RASCUNHO = 'tcc-rascunho';
+var guardado = {};
+try { guardado = JSON.parse(localStorage.getItem(RASCUNHO)) || {}; } catch (e) {}
+var campos = {};
+
+function cartao(filhos) { return h('div', { class: 'cartao' }, filhos); }
+function falha(e) { mostrar(app, cartao([h('div', { class: 'erro', text: e.message || e }), h('button', { class: 'btn', text: 'Tentar de novo', onclick: function () { location.reload(); } })])); }
+
+function campo(chave, rotulo, tipo, dica) {
+  var el = tipo === 'textarea' ? h('textarea', { id: chave }) : h('input', { id: chave, type: tipo || 'text' });
+  el.value = guardado[chave] || '';
+  if (dica) el.placeholder = dica;
+  el.oninput = salvar;
+  campos[chave] = el;
+  return h('div', {}, [h('label', { for: chave, text: rotulo }), el]);
+}
+
+function membro(chave, titulo) {
+  return h('div', {}, [h('h3', { text: titulo, style: 'margin-top:16px' }),
+    campo(chave + 'Nome', 'Nome'), campo(chave + 'Tit', 'Titulação', 'text', 'Mestre, Doutora…'),
+    campo(chave + 'Email', 'E-mail', 'email'), campo(chave + 'Tel', 'Telefone', 'tel')]);
+}
+
+function salvar() {
+  Object.keys(campos).forEach(function (k) { guardado[k] = campos[k].value; });
+  try { localStorage.setItem(RASCUNHO, JSON.stringify(guardado)); } catch (e) {}
+}
+
+/** Valores do formulário, com os membros da banca também em uma linha só. */
+function dados() {
+  var d = {};
+  Object.keys(campos).forEach(function (k) { d[k] = campos[k].value.replace(/\s+/g, ' ').trim(); });
+  d.matricula = d.matricula.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  ['avaliador1', 'avaliador2', 'suplente'].forEach(function (m) {
+    d[m] = d[m + 'Nome'] ? [d[m + 'Nome'], d[m + 'Tit'], d[m + 'Email'], d[m + 'Tel']].filter(Boolean).join(' – ') : '';
+  });
+  return d;
+}
+
+var OBRIGATORIOS = ['nome', 'matricula', 'email', 'telefone', 'titulo', 'orientador', 'orientadorEmail', 'avaliador1Nome', 'avaliador2Nome', 'suplenteNome'];
+function conferir(aviso) {
+  var falta = OBRIGATORIOS.filter(function (k) { return !campos[k].value.trim(); });
+  if (!campos.curso.value) falta.unshift('curso');
+  if (!falta.length) { aviso.hidden = true; return true; }
+  aviso.hidden = false;
+  aviso.textContent = 'Preencha os campos obrigatórios (' + falta.length + ' em branco).';
+  campos[falta[0]].focus();
+  return false;
+}
+
+function nomeCurso() { var s = campos.curso; return s.options[s.selectedIndex].text; }
+
+function formulario() {
+  campos = {};
+  var aberta = INFO.estado === 'aberta';
+  var sel = h('select', { id: 'curso', onchange: salvar }, [h('option', { value: '', text: 'Escolha…' })].concat(
+    INFO.cursos.map(function (c) { return h('option', { value: c.id, text: c.nome }); })));
+  sel.value = guardado.curso || '';
+  campos.curso = sel;
+
+  var avisoGerar = h('div', { class: 'erro', hidden: true });
+  var avisoEnviar = h('div', { class: 'erro', hidden: true });
+  var entradas = {};
+  var junto = h('input', { type: 'checkbox', onchange: pintarArquivos });
+  var caixaArquivos = h('div');
+
+  function arquivo(tipo, rotulo) {
+    if (!entradas[tipo]) entradas[tipo] = h('input', { type: 'file', accept: 'application/pdf,image/jpeg,image/png' });
+    return h('div', {}, [h('label', { text: rotulo }), entradas[tipo]]);
+  }
+  function tipos() {
+    return (junto.checked ? ['anexos123'] : ['anexo1', 'anexo2', 'anexo3']).concat(['anexo4', 'anexo5']);
+  }
+  var ROTULOS = {
+    anexos123: 'Anexos I, II e III assinados, em um arquivo *', anexo1: 'Anexo I – Formalização, assinado *',
+    anexo2: 'Anexo II – Requerimento de banca, assinado *', anexo3: 'Anexo III – Declaração de autoria, assinada *',
+    anexo4: 'Anexo IV – Relatório de frequência (mínimo de 75%) *', anexo5: 'Anexo V – Convite ao coorientador (se houver)'
+  };
+  function pintarArquivos() { mostrar(caixaArquivos, tipos().map(function (t) { return arquivo(t, ROTULOS[t]); })); }
+  pintarArquivos();
+
+  var botaoEnviar = h('button', { class: 'btn', text: aberta ? 'Enviar inscrição' : 'Inscrições fechadas', disabled: !aberta });
+  botaoEnviar.onclick = function () { enviar(tipos(), entradas, botaoEnviar, avisoEnviar); };
+
+  mostrar(app, [
+    cartao([h('p', { text: situacaoTexto() }),
+      h('div', { class: 'info', text: 'Como funciona: 1) preencha os dados; 2) baixe os anexos já preenchidos e colha as assinaturas (gov.br ou à mão e escaneado); 3) volte aqui, anexe e envie. O que você digitar fica salvo neste aparelho.' })]),
+    cartao([h('span', { class: 'passo', text: '1. Seus dados' }),
+      h('label', { for: 'curso', text: 'Curso *' }), sel,
+      campo('nome', 'Nome completo *'), campo('matricula', 'Matrícula *'), campo('email', 'E-mail *', 'email'), campo('telefone', 'Telefone *', 'tel'),
+      campo('titulo', 'Título do trabalho *', 'textarea'),
+      h('h3', { text: 'Orientação', style: 'margin-top:16px' }),
+      campo('orientador', 'Orientador(a) *'), campo('orientadorTit', 'Titulação'), campo('orientadorEmail', 'E-mail do(a) orientador(a) *', 'email'),
+      campo('orientadorTel', 'Telefone do(a) orientador(a)', 'tel'), campo('coorientador', 'Coorientador(a), se houver'),
+      campo('cronograma', 'Cronograma de encontros de orientação', 'textarea', 'Ex.: quartas, 14h, sala dos professores'),
+      membro('avaliador1', 'Avaliador(a) 1 *'), membro('avaliador2', 'Avaliador(a) 2 *'), membro('suplente', 'Suplente *')]),
+    cartao([h('span', { class: 'passo', text: '2. Anexos para assinar' }),
+      h('p', { text: 'Gera um PDF com os anexos preenchidos com os dados acima.' }),
+      h('button', { class: 'btn sec', text: 'Baixar anexos preenchidos', onclick: function () {
+        if (conferir(avisoGerar)) gerarAnexos(dados(), nomeCurso(), INFO.semestre, brasao).save('Anexos TCC - ' + dados().nome + '.pdf');
+      } }), avisoGerar]),
+    cartao([h('span', { class: 'passo', text: '3. Enviar' }),
+      h('p', { class: 'sub', text: 'PDF, JPG ou PNG, até 5 MB cada.' }),
+      h('label', { class: 'caixa' }, [junto, 'Os anexos I, II e III estão em um único arquivo']),
+      caixaArquivos, avisoEnviar, botaoEnviar]),
+    consulta()
+  ]);
+}
+
+function situacaoTexto() {
+  if (INFO.estado === 'aberta') return 'Inscrições abertas até ' + INFO.fim + '.';
+  if (INFO.estado === 'antes') return 'As inscrições abrem em ' + INFO.inicio + ' e vão até ' + INFO.fim + '. Você já pode preencher e baixar os anexos.';
+  return 'Inscrições encerradas em ' + INFO.fim + '.';
+}
+
+function consulta() {
+  var prot = h('input', { type: 'text', placeholder: 'Protocolo' }), mat = h('input', { type: 'text', placeholder: 'Matrícula' });
+  var saida = h('div');
+  return cartao([h('h2', { text: 'Consultar inscrição' }), prot, h('div', { style: 'height:8px' }), mat,
+    h('button', { class: 'btn sec', text: 'Consultar', onclick: function () {
+      mostrar(saida, h('div', { class: 'carrega', text: 'Consultando…' }));
+      api('consultar', { protocolo: prot.value, matricula: mat.value }).then(function (r) {
+        mostrar(saida, r.ok ? h('div', { class: 'info', text: r.situacao + ' (enviada em ' + r.data + ')' + (r.motivo ? ' – ' + r.motivo : '') })
+          : h('div', { class: 'erro', text: r.erro }));
+      }).catch(function (e) { mostrar(saida, h('div', { class: 'erro', text: e.message })); });
+    } }), saida]);
+}
+
+function base64(bytes) {
+  var s = '';
+  for (var i = 0; i < bytes.length; i += 32768) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+  return btoa(s);
+}
+
+var codigoEnvio = null;
+async function enviar(tipos, entradas, botao, aviso) {
+  function erro(t) { aviso.hidden = false; aviso.textContent = t; botao.disabled = false; botao.textContent = 'Enviar inscrição'; }
+  if (!conferir(aviso)) return;
+  var d = dados(), lista = [], total = 0;
+  for (var i = 0; i < tipos.length; i++) {
+    var f = entradas[tipos[i]] && entradas[tipos[i]].files[0];
+    if (!f) {
+      if (tipos[i] !== 'anexo5') return erro('Falta anexar: ' + entradas[tipos[i]].previousSibling.textContent.replace(' *', ''));
+      continue;
+    }
+    if (f.size > INFO.limites.arquivo) return erro('O arquivo ' + f.name + ' passa de 5 MB.');
+    total += f.size;
+    lista.push({ tipo: tipos[i], rotulo: entradas[tipos[i]].previousSibling.textContent.replace(' *', ''), file: f });
+  }
+  if (total > INFO.limites.total) return erro('Os arquivos juntos passam de 12 MB.');
+  botao.disabled = true;
+  botao.textContent = 'Enviando… não feche a página';
+  aviso.hidden = true;
+  try {
+    for (var j = 0; j < lista.length; j++) lista[j].bytes = new Uint8Array(await lista[j].file.arrayBuffer());
+    var unico = '';
+    try { unico = base64(await juntarPdfs(d, nomeCurso(), INFO.semestre, lista, brasao)); } catch (e) { console.warn('PDF único não gerado', e); }
+    // o mesmo código nas repetições impede inscrição em duplicidade
+    codigoEnvio = codigoEnvio || (Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12));
+    var r = await api('enviar', { codigo: codigoEnvio, curso: campos.curso.value, dados: d, unico: unico,
+      arquivos: lista.map(function (a) { return { tipo: a.tipo, base64: base64(a.bytes) }; }) });
+    if (!r.ok) return erro(r.erro);
+    codigoEnvio = null;
+    comprovante(r, d);
+  } catch (e) { erro(e.message); }
+}
+
+function comprovante(r, d) {
+  mostrar(app, h('div', { class: 'cartao ok' }, [h('div', { class: 'check', text: '✓' }), h('h2', { text: 'Inscrição recebida' }),
+    h('p', { text: d.nome + ' – ' + nomeCurso() }), h('div', { class: 'protocolo', text: r.protocolo }), h('p', { class: 'sub', text: r.data }),
+    h('p', { text: 'Anote o protocolo. O resultado (deferida ou indeferida) segue o cronograma do edital.' }),
+    h('button', { class: 'btn sec', text: 'Imprimir / salvar comprovante', onclick: function () { print(); } })]));
+  window.scrollTo(0, 0);
+}
+
+api('info').then(function (r) {
+  if (!r.ok) throw new Error(r.erro);
+  INFO = r;
+  document.getElementById('sub').textContent = 'Cursos de graduação · IFTO Campus Gurupi · ' + r.semestre;
+  return carregarBrasao().then(function (b) { brasao = b; formulario(); });
+}).catch(falha);
+</script>
+</body>
+</html>

@@ -258,7 +258,7 @@ function consulta() {
       api('consultar', { matricula: mat.value, nascimento: nasc.value }).then(function (r) {
         mostrar(saida, r.ok ? r.envios.map(function (x) {
           return h('div', {}, [
-            h('div', { class: 'info', text: x.etapa + ': ' + x.situacao + ' (enviado em ' + x.data + ')' + (x.motivo ? ' – ' + x.motivo : '') }),
+            h('div', { class: 'info', style: x.situacao === 'Indeferida' ? 'background:#fdecea;color:#b71c1c;border:2px solid #d32f2f;font-weight:700' : '', text: x.etapa + ': ' + x.situacao + ' (enviado em ' + x.data + ')' + (x.motivo ? ' – ' + x.motivo : '') }),
             x.recurso ? h('p', { class: 'sub', text: 'Recurso registrado em ' + x.recurso }) : null,
             x.situacao === 'Indeferida' && !x.recurso ? avisoOuForm(x, mat.value, nasc.value, function () { botaoConsultar.click(); }) : null
           ]);

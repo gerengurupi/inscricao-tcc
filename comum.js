@@ -15,8 +15,9 @@ function api(acao, dados, tentativa) {
     })
     .then(function (j) {
       clearTimeout(limite);
-      // nome da primeira etapa na tela, mesmo que o servidor ainda mande o anterior
-      if (j.etapas && j.etapas.formalizacao) j.etapas.formalizacao.nome = 'Registro de Formalização para início de TCC';
+      // nomes das etapas na tela, mesmo que o servidor ainda mande o anterior
+      if (j.etapas && j.etapas.formalizacao) j.etapas.formalizacao.nome = 'Registro de Formalização para Início de TCC';
+      if (j.etapas && j.etapas.defesa) j.etapas.defesa.nome = 'Inscrição para Defesa';
       return j;
     }, function (e) {
       clearTimeout(limite);

@@ -163,6 +163,7 @@ function item(i) {
       i.naLista === 'NÃO' ? h('div', { class: 'obs-interna', text: 'Matrícula fora da lista de alunos: confira' }) : null,
       h('div', { class: 'disc', text: 'Orientação: ' + i.orientador + ' · ' + i.titulo }),
       i.etapa === 'defesa' ? h('div', { class: 'disc', text: formalizou(i) }) : null,
+      i.recurso ? h('div', { class: 'obs-interna', text: 'Recurso do estudante, ' + i.recurso }) : null,
       i.decidido && i.situacao !== 'Substituída' ? h('div', { class: 'disc', text: 'Decisão: ' + i.decidido }) : null,
       sup ? h('div', {}, [h('button', { class: 'btn sec peq', text: 'Baixar documentos', onclick: function () { documentos(i, avisoDoc); } }), avisoDoc])
         : h('div', { class: 'disc' }, [link(i.unico, 'PDF completo'), i.unico ? ' · ' : 'Sem PDF único (confira a pasta) · ', link(i.pasta, 'Pasta com os originais')])
@@ -287,7 +288,7 @@ function resultado() {
       linha(c.nome, true);
       lista.forEach(function (i) { linha(i.nome + ' – ' + i.situacao + (i.situacao === 'Indeferida' ? ': ' + i.motivo : '')); });
     });
-    var pendentes = daEtapa().filter(function (i) { return i.situacao === 'Recebida'; }).length;
+    var pendentes = daEtapa().filter(function (i) { return i.situacao === 'Recebida' || i.situacao === 'Em recurso'; }).length;
     if (pendentes && !confirm('Há ' + pendentes + ' inscrição(ões) sem decisão, que ficam fora da lista. Gerar assim mesmo?')) return;
     doc.save((atual === 'defesa' ? 'Resultado defesas TCC ' : 'Resultado registros de formalização TCC ') + P.config.semestre.replace('/', '.') + '.pdf');
   });

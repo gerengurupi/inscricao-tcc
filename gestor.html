@@ -10,7 +10,7 @@
 <body class="gestor">
 <header class="topo"><h1 id="titulo">TCC – área do gestor</h1><p>Gerência de Ensino – Campus Gurupi</p></header>
 <nav class="abas" id="abas" hidden><div class="dentro">
-  <button data-aba="formalizacao">Pedidos de formalização</button><button data-aba="defesa">Defesas</button><button data-aba="alunos">Alunos</button><button data-aba="cfg">Configurações</button>
+  <button data-aba="formalizacao">Registros de formalização</button><button data-aba="defesa">Defesas</button><button data-aba="alunos">Alunos</button><button data-aba="cfg">Configurações</button>
   <button class="sair" data-aba="sair">Sair</button>
 </div></nav>
 <main id="app"><div class="carrega">Carregando…</div></main>
@@ -213,7 +213,7 @@ async function arquivoUnico(curso, lista, avisar) {
 
 function formalizou(i) {
   var f = P.inscricoes.filter(function (x) { return x.etapa === 'formalizacao' && x.matricula === i.matricula && x.situacao !== 'Substituída'; }).pop();
-  return f ? 'Pedido de formalização (situação: ' + f.situacao + ', ' + f.data + ')' : 'Sem pedido de formalização registrado no site';
+  return f ? 'Registro de Formalização (situação: ' + f.situacao + ', ' + f.data + ')' : 'Sem Registro de Formalização no site';
 }
 
 function daEtapa() { return P.inscricoes.filter(function (i) { return i.etapa === atual && i.atual; }); }
@@ -271,7 +271,7 @@ function inscricoes() {
 function resultado() {
   carregarBrasao().then(function (brasao) {
     var doc = new jspdf.jsPDF({ unit: 'mm', format: 'a4' });
-    var y = cabecalhoPdf(doc, brasao, [(atual === 'defesa' ? 'RESULTADO DAS INSCRIÇÕES PARA DEFESA DE TCC – ' : 'PEDIDOS DE FORMALIZAÇÃO PARA INÍCIO DE TCC – ') + P.config.semestre]);
+    var y = cabecalhoPdf(doc, brasao, [(atual === 'defesa' ? 'RESULTADO DAS INSCRIÇÕES PARA DEFESA DE TCC – ' : 'REGISTROS DE FORMALIZAÇÃO PARA INÍCIO DE TCC – ') + P.config.semestre]);
     function linha(t, negrito) {
       doc.setFont('times', negrito ? 'bold' : 'normal').setFontSize(11);
       var l = doc.splitTextToSize(t, 170);
@@ -289,7 +289,7 @@ function resultado() {
     });
     var pendentes = daEtapa().filter(function (i) { return i.situacao === 'Recebida'; }).length;
     if (pendentes && !confirm('Há ' + pendentes + ' inscrição(ões) sem decisão, que ficam fora da lista. Gerar assim mesmo?')) return;
-    doc.save((atual === 'defesa' ? 'Resultado defesas TCC ' : 'Resultado pedidos de formalização TCC ') + P.config.semestre.replace('/', '.') + '.pdf');
+    doc.save((atual === 'defesa' ? 'Resultado defesas TCC ' : 'Resultado registros de formalização TCC ') + P.config.semestre.replace('/', '.') + '.pdf');
   });
 }
 
@@ -318,7 +318,7 @@ function configuracoes() {
   var velho = P.cursos.length && P.cursos[0].supNome === undefined;
   mostrar(app, [velho ? erro('O Apps Script ainda é o antigo: atualize antes de cadastrar os supervisores, senão eles não são salvos.') : null,
   cartao([h('h2', { text: 'Semestre' }), sem]),
-  cartao([h('h2', { text: 'Pedido de formalização para início do TCC' }), h('p', { class: 'sub', text: 'Datas em branco: o site mostra "período a definir".' }),
+  cartao([h('h2', { text: 'Registro de Formalização para início de TCC' }), h('p', { class: 'sub', text: 'Datas em branco: o site mostra "período a definir".' }),
     h('label', { text: 'Início (dd/mm/aaaa hh:mm)' }), fIni, h('label', { text: 'Fim (dd/mm/aaaa hh:mm)' }), fFim,
     h('label', { text: 'Situação' }), fSit]),
   cartao([h('h2', { text: 'Inscrição para defesa' }),

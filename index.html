@@ -231,6 +231,12 @@ function formulario() {
   ]);
 }
 
+function avisoOuForm(x, matricula, nascimento, depois) {
+  var r = INFO.recurso || { estado: 'antes' };
+  if (r.estado === 'aberta') return formRecurso(x, matricula, nascimento, depois);
+  return h('p', { class: 'sub', text: r.estado === 'encerrada' ? 'O período para recurso está encerrado (até ' + r.fim + ').' : (r.inicio ? 'O período para recurso começa em ' + r.inicio + '.' : 'O período para recurso ainda não foi aberto.') });
+}
+
 function formRecurso(x, matricula, nascimento, depois) {
   var texto = h('textarea', { maxlength: '1500', placeholder: 'Explique o que deseja corrigir ou esclarecer (mínimo de 15 caracteres)' });
   var aviso = h('div'), botao = h('button', { class: 'btn', text: 'Enviar recurso', onclick: function () {
@@ -239,7 +245,7 @@ function formRecurso(x, matricula, nascimento, depois) {
       .catch(function (e) { botao.disabled = false; mostrar(aviso, h('div', { class: 'erro', text: e.message })); });
   } });
   return h('div', { class: 'cartao' }, [h('strong', { text: 'Entrar com recurso' }),
-    h('p', { class: 'sub', text: 'Você pode registrar um recurso contra o indeferimento. Só é possível um recurso por envio.' }), texto, h('div', { style: 'height:8px' }), botao, aviso]);
+    h('p', { class: 'sub', text: 'Você pode registrar um recurso contra o indeferimento até ' + INFO.recurso.fim + '. Só é possível um recurso por envio.' }), texto, h('div', { style: 'height:8px' }), botao, aviso]);
 }
 
 function consulta() {
@@ -254,7 +260,7 @@ function consulta() {
           return h('div', {}, [
             h('div', { class: 'info', text: x.etapa + ': ' + x.situacao + ' (enviado em ' + x.data + ')' + (x.motivo ? ' – ' + x.motivo : '') }),
             x.recurso ? h('p', { class: 'sub', text: 'Recurso registrado em ' + x.recurso }) : null,
-            x.situacao === 'Indeferida' && !x.recurso ? formRecurso(x, mat.value, nasc.value, function () { botaoConsultar.click(); }) : null
+            x.situacao === 'Indeferida' && !x.recurso ? avisoOuForm(x, mat.value, nasc.value, function () { botaoConsultar.click(); }) : null
           ]);
         }) : h('div', { class: 'erro', text: r.erro }));
       }).catch(function (e) { mostrar(saida, h('div', { class: 'erro', text: e.message })); });

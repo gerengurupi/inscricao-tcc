@@ -79,7 +79,7 @@ function conferir(aviso) {
 function nomeCurso() { var s = campos.curso; return s.options[s.selectedIndex].text; }
 
 var DESCRICAO = {
-  formalizacao: 'No começo da orientação: Anexo I (Registro de Formalização para início de TCC).',
+  formalizacao: 'No começo da orientação: Anexo I (Registro de Formalização para Início de TCC).',
   defesa: 'Depois de cumprida a carga horária do TCC: banca, declaração de autoria e frequência.'
 };
 
@@ -213,7 +213,7 @@ function formulario() {
 
   var anexos = [h('span', { class: 'passo', text: '3. Anexos para assinar' }),
     h('p', { text: 'Gera os anexos preenchidos com os dados acima.' }),
-    h('button', { class: 'btn sec', text: 'Baixar anexos preenchidos', onclick: baixarAnexos(defesa ? [2, 3] : [1, 5], defesa ? 'Anexos II e III' : 'Registro de Formalização para início de TCC') }),
+    h('button', { class: 'btn sec', text: 'Baixar anexos preenchidos', onclick: baixarAnexos(defesa ? [2, 3] : [1, 5], defesa ? 'Anexos II e III' : 'Registro de Formalização para Início de TCC') }),
     h('button', { class: 'btn sec', text: 'Baixar folha de frequência (Anexo IV)', onclick: baixarAnexos([4], 'Frequência TCC') }),
     h('p', { class: 'sub', style: 'margin-top:8px', text: defesa ? 'A folha de frequência é a que você preencheu durante a orientação.' : 'Guarde a folha de frequência: ela é preenchida a cada encontro e entregue na inscrição para defesa.' }),
     avisoGerar];

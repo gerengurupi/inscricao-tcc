@@ -318,10 +318,10 @@ function configuracoes() {
   var velho = P.cursos.length && P.cursos[0].supNome === undefined;
   mostrar(app, [velho ? erro('O Apps Script ainda é o antigo: atualize antes de cadastrar os supervisores, senão eles não são salvos.') : null,
   cartao([h('h2', { text: 'Semestre' }), sem]),
-  cartao([h('h2', { text: 'Registro de Formalização para início de TCC' }), h('p', { class: 'sub', text: 'Datas em branco: o site mostra "período a definir".' }),
+  cartao([h('h2', { text: 'Registro de Formalização para Início de TCC' }), h('p', { class: 'sub', text: 'Datas em branco: o site mostra "período a definir".' }),
     h('label', { text: 'Início (dd/mm/aaaa hh:mm)' }), fIni, h('label', { text: 'Fim (dd/mm/aaaa hh:mm)' }), fFim,
     h('label', { text: 'Situação' }), fSit]),
-  cartao([h('h2', { text: 'Inscrição para defesa' }),
+  cartao([h('h2', { text: 'Inscrição para Defesa' }),
     h('label', { text: 'Início (dd/mm/aaaa hh:mm)' }), ini, h('label', { text: 'Fim (dd/mm/aaaa hh:mm)' }), fim,
     h('label', { text: 'Situação' }), sit]),
   cartao([h('h2', { text: 'Supervisores de TCC' }),

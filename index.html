@@ -176,7 +176,7 @@ function formulario() {
   var caixaArquivos = h('div');
 
   function arquivo(tipo) {
-    if (!entradas[tipo]) entradas[tipo] = h('input', { type: 'file', accept: 'application/pdf,image/jpeg,image/png' });
+    if (!entradas[tipo]) entradas[tipo] = h('input', { type: 'file', accept: 'application/pdf' });
     return h('div', {}, [h('label', { text: ROTULOS[tipo] }), entradas[tipo]]);
   }
   function tipos() {
@@ -225,7 +225,7 @@ function formulario() {
     cartao(campos1),
     cartao(anexos),
     cartao([h('span', { class: 'passo', text: '4. Enviar' }),
-      h('p', { class: 'sub', text: 'PDF, JPG ou PNG, até 5 MB cada.' }),
+      h('p', { class: 'sub', text: 'Somente PDF, até 5 MB cada. Se assinou no papel, digitalize em PDF (no celular: Google Drive > + > Digitalizar).' }),
       defesa ? h('label', { class: 'caixa' }, [junto, 'Os anexos II e III estão em um único arquivo']) : null,
       caixaArquivos, avisoEnviar, botaoEnviar])
   ]);
@@ -266,6 +266,7 @@ async function enviar(tipos, entradas, botao, aviso) {
       if (tipos[i] !== 'anexo5') return erro('Falta anexar: ' + entradas[tipos[i]].previousSibling.textContent.replace(' *', ''));
       continue;
     }
+    if (!/\.pdf$/i.test(f.name) && f.type !== 'application/pdf') return erro('O arquivo ' + f.name + ' não é PDF. Envie em PDF.');
     if (f.size > INFO.limites.arquivo) return erro('O arquivo ' + f.name + ' passa de 5 MB.');
     total += f.size;
     lista.push({ tipo: tipos[i], rotulo: entradas[tipos[i]].previousSibling.textContent.replace(' *', ''), file: f });

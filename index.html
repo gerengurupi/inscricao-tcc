@@ -79,7 +79,7 @@ function conferir(aviso) {
 function nomeCurso() { var s = campos.curso; return s.options[s.selectedIndex].text; }
 
 var DESCRICAO = {
-  formalizacao: 'No começo da orientação: Anexo I (pedido de formalização para início do TCC).',
+  formalizacao: 'No começo da orientação: Anexo I (Registro de Formalização para início de TCC).',
   defesa: 'Depois de cumprida a carga horária do TCC: banca, declaração de autoria e frequência.'
 };
 
@@ -148,7 +148,7 @@ function identificacao() {
       Object.keys(r.dados).forEach(function (k) { if (campos[k] && r.dados[k]) campos[k].value = r.dados[k]; });
       if (r.curso) campos.curso.value = r.curso;
       salvar();
-      mostrar(aviso, h('div', { class: 'info', text: 'Dados preenchidos' + (r.solicitou ? ', inclusive os do seu pedido de formalização' : '') + '. Confira e complete o que faltar.' }));
+      mostrar(aviso, h('div', { class: 'info', text: 'Dados preenchidos' + (r.solicitou ? ', inclusive os do seu Registro de Formalização' : '') + '. Confira e complete o que faltar.' }));
     }).catch(function (e) { buscado = ''; mostrar(aviso, h('div', { class: 'erro', text: e.message })); });
   }
   var mat = campo('matricula', 'Matrícula *');
@@ -184,7 +184,7 @@ function formulario() {
     return (junto.checked ? ['anexos23'] : ['anexo2', 'anexo3']).concat(['anexo4']);
   }
   var ROTULOS = {
-    anexo1: 'Anexo I – Pedido de formalização, assinado *', anexo5: 'Anexo V – Convite ao coorientador (se houver)',
+    anexo1: 'Anexo I – Registro de Formalização, assinado *', anexo5: 'Anexo V – Convite ao coorientador (se houver)',
     anexos23: 'Anexos II e III assinados, em um arquivo *', anexo2: 'Anexo II – Requerimento de banca, assinado *',
     anexo3: 'Anexo III – Declaração de autoria, assinada *', anexo4: 'Anexo IV – Relatório de frequência (mínimo de 75%) *'
   };
@@ -213,7 +213,7 @@ function formulario() {
 
   var anexos = [h('span', { class: 'passo', text: '3. Anexos para assinar' }),
     h('p', { text: 'Gera os anexos preenchidos com os dados acima.' }),
-    h('button', { class: 'btn sec', text: 'Baixar anexos preenchidos', onclick: baixarAnexos(defesa ? [2, 3] : [1, 5], defesa ? 'Anexos II e III' : 'Pedido de formalização para início do TCC') }),
+    h('button', { class: 'btn sec', text: 'Baixar anexos preenchidos', onclick: baixarAnexos(defesa ? [2, 3] : [1, 5], defesa ? 'Anexos II e III' : 'Registro de Formalização para início de TCC') }),
     h('button', { class: 'btn sec', text: 'Baixar folha de frequência (Anexo IV)', onclick: baixarAnexos([4], 'Frequência TCC') }),
     h('p', { class: 'sub', style: 'margin-top:8px', text: defesa ? 'A folha de frequência é a que você preencheu durante a orientação.' : 'Guarde a folha de frequência: ela é preenchida a cada encontro e entregue na inscrição para defesa.' }),
     avisoGerar];

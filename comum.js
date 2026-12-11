@@ -13,7 +13,12 @@ function api(acao, dados, tentativa) {
       if (!r.ok) throw new Error('o servidor respondeu ' + r.status);
       return r.json();
     })
-    .then(function (j) { clearTimeout(limite); return j; }, function (e) {
+    .then(function (j) {
+      clearTimeout(limite);
+      // nome da primeira etapa na tela, mesmo que o servidor ainda mande o anterior
+      if (j.etapas && j.etapas.formalizacao) j.etapas.formalizacao.nome = 'Registro de Formalização para início de TCC';
+      return j;
+    }, function (e) {
       clearTimeout(limite);
       if (tentativa < 2 && SEM_REPETIR.indexOf(acao) < 0)
         return new Promise(function (ok) { setTimeout(ok, 1500); }).then(function () { return api(acao, dados, tentativa + 1); });

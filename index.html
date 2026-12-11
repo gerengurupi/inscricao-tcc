@@ -231,16 +231,31 @@ function formulario() {
   ]);
 }
 
+function formRecurso(x, matricula, nascimento, depois) {
+  var texto = h('textarea', { maxlength: '1500', placeholder: 'Explique o que deseja corrigir ou esclarecer (mínimo de 15 caracteres)' });
+  var aviso = h('div'), botao = h('button', { class: 'btn', text: 'Enviar recurso', onclick: function () {
+    botao.disabled = true;
+    api('recurso', { matricula: matricula, nascimento: nascimento, registro: x.registro, texto: texto.value }).then(function () { depois(); })
+      .catch(function (e) { botao.disabled = false; mostrar(aviso, h('div', { class: 'erro', text: e.message })); });
+  } });
+  return h('div', { class: 'cartao' }, [h('strong', { text: 'Entrar com recurso' }),
+    h('p', { class: 'sub', text: 'Você pode registrar um recurso contra o indeferimento. Só é possível um recurso por envio.' }), texto, h('div', { style: 'height:8px' }), botao, aviso]);
+}
+
 function consulta() {
   var mat = h('input', { type: 'text', placeholder: 'Matrícula', id: 'consultaMat' });
   var nasc = h('input', { type: 'text', placeholder: 'Data de nascimento (dd/mm/aaaa)', inputmode: 'numeric', id: 'consultaNasc' });
-  var saida = h('div');
+  var saida = h('div'), botaoConsultar;
   return cartao([h('h2', { text: 'Consultar o que já enviei' }), mat, h('div', { style: 'height:8px' }), nasc,
-    h('button', { class: 'btn sec', text: 'Consultar', onclick: function () {
+    botaoConsultar = h('button', { class: 'btn sec', text: 'Consultar', onclick: function () {
       mostrar(saida, h('div', { class: 'carrega', text: 'Consultando…' }));
       api('consultar', { matricula: mat.value, nascimento: nasc.value }).then(function (r) {
         mostrar(saida, r.ok ? r.envios.map(function (x) {
-          return h('div', { class: 'info', text: x.etapa + ': ' + x.situacao + ' (enviado em ' + x.data + ')' + (x.motivo ? ' – ' + x.motivo : '') });
+          return h('div', {}, [
+            h('div', { class: 'info', text: x.etapa + ': ' + x.situacao + ' (enviado em ' + x.data + ')' + (x.motivo ? ' – ' + x.motivo : '') }),
+            x.recurso ? h('p', { class: 'sub', text: 'Recurso registrado em ' + x.recurso }) : null,
+            x.situacao === 'Indeferida' && !x.recurso ? formRecurso(x, mat.value, nasc.value, function () { botaoConsultar.click(); }) : null
+          ]);
         }) : h('div', { class: 'erro', text: r.erro }));
       }).catch(function (e) { mostrar(saida, h('div', { class: 'erro', text: e.message })); });
     } }), saida]);

@@ -303,6 +303,9 @@ function configuracoes() {
   var fIni = texto(c.formInicio), fFim = texto(c.formFim);
   var fSit = h('select', {}, [['AUTOMÁTICA', 'Pelas datas'], ['ABERTA', 'Aberta agora'], ['FECHADA', 'Fechada']].map(function (o) { return h('option', { value: o[0], text: o[1] }); }));
   fSit.value = c.formSituacao;
+  var rIni = texto(c.recInicio || ''), rFim = texto(c.recFim || '');
+  var rSit = h('select', {}, [['AUTOMÁTICA', 'Pelas datas'], ['ABERTA', 'Aberto agora'], ['FECHADA', 'Fechado']].map(function (o) { return h('option', { value: o[0], text: o[1] }); }));
+  rSit.value = c.recSituacao || 'AUTOMÁTICA';
   var cada = h('input', { type: 'checkbox', checked: c.avisarCada === 'SIM' });
   var sups = {};
   var campos = P.cursos.map(function (x) {
@@ -325,6 +328,9 @@ function configuracoes() {
   cartao([h('h2', { text: 'Inscrição para Defesa' }),
     h('label', { text: 'Início (dd/mm/aaaa hh:mm)' }), ini, h('label', { text: 'Fim (dd/mm/aaaa hh:mm)' }), fim,
     h('label', { text: 'Situação' }), sit]),
+  cartao([h('h2', { text: 'Recurso contra indeferimento' }), h('p', { class: 'sub', text: 'Enquanto estiver fechado, o aluno com envio indeferido não vê o campo de recurso. Datas em branco: fechado.' }),
+    h('label', { text: 'Início (dd/mm/aaaa hh:mm)' }), rIni, h('label', { text: 'Fim (dd/mm/aaaa hh:mm)' }), rFim,
+    h('label', { text: 'Situação' }), rSit]),
   cartao([h('h2', { text: 'Supervisores de TCC' }),
     h('p', { class: 'sub', text: 'Cada um vê e decide só os envios do próprio curso. A senha provisória é a matrícula e é trocada no primeiro acesso: peça que entrem logo depois do cadastro.' }),
     h('p', {}, [link(new URL('gestor.html#supervisor', location.href).href, 'Endereço de acesso dos supervisores')])]
@@ -332,7 +338,7 @@ function configuracoes() {
   aviso,
   h('button', { class: 'btn', text: 'Salvar', onclick: function () {
     chamar('salvarConfig', {
-      config: { semestre: sem.value, inicio: ini.value, fim: fim.value, situacao: sit.value, formInicio: fIni.value, formFim: fFim.value, formSituacao: fSit.value, avisarCada: cada.checked ? 'SIM' : 'NÃO' },
+      config: { semestre: sem.value, inicio: ini.value, fim: fim.value, situacao: sit.value, formInicio: fIni.value, formFim: fFim.value, formSituacao: fSit.value, recInicio: rIni.value, recFim: rFim.value, recSituacao: rSit.value, avisarCada: cada.checked ? 'SIM' : 'NÃO' },
       cursos: P.cursos.map(function (x) { var f = sups[x.id]; return { id: x.id, supNome: f.nome.value, supMat: f.mat.value, supEmail: f.email.value }; })
     }).then(function () { atual = 'formalizacao'; carregar(); }).catch(function (e) { mostrar(aviso, erro(e.message)); });
   } })]);

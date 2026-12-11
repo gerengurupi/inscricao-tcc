@@ -1,7 +1,7 @@
 // Funções usadas pela página do aluno e pela área do gestor.
 
 /** Chama o servidor. Tenta de novo se a resposta se perder (todas as ações podem repetir, menos as de SEM_REPETIR). */
-var SEM_REPETIR = ['criarSenha', 'enviarCoordenacao'];
+var SEM_REPETIR = ['criarSenha', 'enviarCoordenacao', 'trocarSenha'];
 function api(acao, dados, tentativa) {
   var url = (window.TCC_CONFIG || {}).api;
   tentativa = tentativa || 0;

@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Gestor – TCC</title>
+<title>TCC – área restrita</title>
 <link rel="stylesheet" href="comum.css">
 </head>
 <body class="gestor">
-<header class="topo"><h1>TCC – área do gestor</h1><p>Gerência de Ensino – Campus Gurupi</p></header>
+<header class="topo"><h1 id="titulo">TCC – área do gestor</h1><p>Gerência de Ensino – Campus Gurupi</p></header>
 <nav class="abas" id="abas" hidden><div class="dentro">
   <button data-aba="formalizacao">Pedidos de formalização</button><button data-aba="defesa">Defesas</button><button data-aba="alunos">Alunos</button><button data-aba="cfg">Configurações</button>
   <button class="sair" data-aba="sair">Sair</button>
@@ -36,26 +36,81 @@ function chamar(acao, dados) {
   });
 }
 
-function sair() { token = ''; sessionStorage.removeItem('tcc-token'); abas.hidden = true; login(); }
+function ehSupervisor() { return P ? P.perfil === 'supervisor' : location.hash === '#supervisor'; }
+function titulo(sup) { document.getElementById('titulo').textContent = sup ? 'TCC – Supervisor' : 'TCC – área do gestor'; }
+
+function sair() {
+  if (P && P.perfil === 'supervisor') history.replaceState(null, '', '#supervisor');
+  token = ''; P = null; sessionStorage.removeItem('tcc-token'); abas.hidden = true; login();
+}
+
+function entrou(r, aviso) {
+  if (!r.ok) return mostrar(aviso, erro(r.erro));
+  token = r.token; sessionStorage.setItem('tcc-token', token); carregar();
+}
 
 function login() {
+  if (location.hash === '#supervisor') return loginSupervisor();
+  titulo(false);
   api('temSenha').then(function (r) {
     var s = h('input', { type: 'password', placeholder: 'Senha' }), aviso = h('div');
     function ir() {
-      api(r.tem ? 'entrar' : 'criarSenha', { senha: s.value }).then(function (x) {
-        if (!x.ok) return mostrar(aviso, erro(x.erro));
-        token = x.token; sessionStorage.setItem('tcc-token', token); carregar();
-      }).catch(function (e) { mostrar(aviso, erro(e.message)); });
+      api(r.tem ? 'entrar' : 'criarSenha', { senha: s.value }).then(function (x) { entrou(x, aviso); })
+        .catch(function (e) { mostrar(aviso, erro(e.message)); });
     }
     s.onkeydown = function (e) { if (e.key === 'Enter') ir(); };
-    mostrar(app, cartao([h('h2', { text: r.tem ? 'Entrar' : 'Primeiro acesso: crie a senha' }), s,
-      h('button', { class: 'btn', text: r.tem ? 'Entrar' : 'Criar senha', onclick: ir }), aviso]));
+    mostrar(app, cartao([h('h2', { text: r.tem ? 'Gerência de Ensino' : 'Primeiro acesso: crie a senha' }), s,
+      h('button', { class: 'btn', text: r.tem ? 'Entrar' : 'Criar senha', onclick: ir }), aviso,
+      h('p', { style: 'margin-top:14px' }, [h('a', { href: '#supervisor', text: 'Sou Supervisor de TCC' })])]));
   }).catch(falha);
+}
+
+function loginSupervisor() {
+  titulo(true);
+  var m = h('input', { type: 'text', placeholder: 'Matrícula', autocomplete: 'username' });
+  var s = h('input', { type: 'password', placeholder: 'Senha', autocomplete: 'current-password' }), aviso = h('div');
+  function ir() {
+    mostrar(aviso, h('div', { class: 'info', text: 'Entrando…' }));
+    api('entrarSupervisor', { matricula: m.value, senha: s.value }).then(function (x) { entrou(x, aviso); })
+      .catch(function (e) { mostrar(aviso, erro(e.message)); });
+  }
+  s.onkeydown = function (e) { if (e.key === 'Enter') ir(); };
+  mostrar(app, cartao([h('h2', { text: 'Supervisor de TCC' }),
+    h('p', { class: 'sub', text: 'No primeiro acesso, a senha é a sua matrícula.' }),
+    h('label', { text: 'Matrícula' }), m, h('label', { text: 'Senha' }), s,
+    h('button', { class: 'btn', text: 'Entrar', onclick: ir }), aviso,
+    h('p', { style: 'margin-top:14px' }, [h('a', { href: '#', text: 'Sou da Gerência de Ensino' })])]));
+}
+
+window.onhashchange = function () { if (!token) login(); };
+
+function trocarSenha() {
+  var a = h('input', { type: 'password', placeholder: 'Senha nova (8 caracteres ou mais)', autocomplete: 'new-password' });
+  var b = h('input', { type: 'password', placeholder: 'Repita a senha nova', autocomplete: 'new-password' }), aviso = h('div');
+  function ir() {
+    if (a.value !== b.value) return mostrar(aviso, erro('As duas senhas não são iguais.'));
+    chamar('trocarSenha', { nova: a.value }).then(function (x) { entrou(x, aviso); })
+      .catch(function (e) { mostrar(aviso, erro(e.message)); });
+  }
+  b.onkeydown = function (e) { if (e.key === 'Enter') ir(); };
+  mostrar(app, cartao([h('h2', { text: 'Olá, ' + P.nome }),
+    h('p', { text: 'Este é o primeiro acesso. Crie a sua senha para continuar.' }), a,
+    h('div', { style: 'height:8px' }), b, h('button', { class: 'btn', text: 'Salvar senha', onclick: ir }), aviso,
+    h('button', { class: 'btn sec', text: 'Sair', onclick: sair })]));
 }
 
 function carregar() {
   mostrar(app, h('div', { class: 'carrega', text: 'Carregando…' }));
-  chamar('painel').then(function (r) { P = r; abas.hidden = false; pintar(); }).catch(function (e) { if (token) falha(e); });
+  chamar('painel').then(function (r) {
+    P = r;
+    var sup = r.perfil === 'supervisor';
+    titulo(sup);
+    abas.hidden = !!r.trocar;
+    if (r.trocar) return trocarSenha();
+    ['alunos', 'cfg'].forEach(function (a) { abas.querySelector('[data-aba="' + a + '"]').hidden = sup; });
+    if (sup && (atual === 'alunos' || atual === 'cfg')) atual = 'formalizacao';
+    pintar();
+  }).catch(function (e) { if (token) falha(e); });
 }
 
 abas.onclick = function (e) {
@@ -76,28 +131,47 @@ function nomeCurso(id) { var c = P.cursos.filter(function (x) { return x.id === 
 
 function link(url, texto) { return url ? h('a', { href: url, target: '_blank', rel: 'noopener', text: texto }) : null; }
 
+function baixar(bytes, nome) {
+  var a = h('a', { href: URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' })), download: nome });
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
+/** Junta os documentos de um envio e baixa, sem precisar de acesso ao Drive. */
+function documentos(i, aviso) {
+  mostrar(aviso, h('div', { class: 'info', text: 'Baixando…' }));
+  chamar('arquivos', { protocolo: i.protocolo }).then(async function (r) {
+    var saida = await PDFLib.PDFDocument.create();
+    for (var a = 0; a < r.arquivos.length; a++) await anexarArquivo(saida, bytesDe(r.arquivos[a]));
+    baixar(await saida.save(), 'TCC - ' + i.nome + '.pdf');
+    mostrar(aviso, h('div', { class: 'info', text: 'Arquivo baixado.' }));
+  }).catch(function (e) { mostrar(aviso, erro(e.message)); });
+}
+
 function item(i) {
+  var sup = P.perfil === 'supervisor';
   var motivo = h('input', { type: 'text', value: i.motivo, placeholder: 'Motivo (obrigatório para indeferir)' });
-  var aviso = h('div');
+  var aviso = h('div'), avisoDoc = h('div');
   function decidir(s) {
-    chamar('decidir', { protocolo: i.protocolo, situacao: s, motivo: motivo.value }).then(function () {
-      i.situacao = s; i.motivo = motivo.value; pintar();
+    chamar('decidir', { protocolo: i.protocolo, situacao: s, motivo: motivo.value }).then(function (r) {
+      i.situacao = s; i.motivo = motivo.value; i.decidido = r.decidido; pintar();
     }).catch(function (e) { mostrar(aviso, erro(e.message)); });
   }
   return h('div', { class: 'doc' }, [
     h('div', { class: 'quem' }, [
       h('div', { class: 'nome' }, [i.nome + ' ', h('span', { class: 'selo' + (i.situacao === 'Deferida' ? '' : i.situacao === 'Indeferida' ? ' duvida' : ' neutro'), text: i.situacao })]),
-      h('div', { class: 'disc', text: i.matricula + ' · ' + i.data + (i.enviado ? ' · enviada à coordenação em ' + i.enviado : '') }),
+      h('div', { class: 'disc', text: i.matricula + ' · ' + i.data + (i.enviado ? ' · enviada ao supervisor em ' + i.enviado : '') }),
       i.naLista === 'NÃO' ? h('div', { class: 'obs-interna', text: 'Matrícula fora da lista de alunos: confira' }) : null,
       h('div', { class: 'disc', text: 'Orientação: ' + i.orientador + ' · ' + i.titulo }),
       i.etapa === 'defesa' ? h('div', { class: 'disc', text: formalizou(i) }) : null,
-      h('div', { class: 'disc' }, [link(i.unico, 'PDF completo'), i.unico ? ' · ' : 'Sem PDF único (confira a pasta) · ', link(i.pasta, 'Pasta com os originais')])
+      i.decidido && i.situacao !== 'Substituída' ? h('div', { class: 'disc', text: 'Decisão: ' + i.decidido }) : null,
+      sup ? h('div', {}, [h('button', { class: 'btn sec peq', text: 'Baixar documentos', onclick: function () { documentos(i, avisoDoc); } }), avisoDoc])
+        : h('div', { class: 'disc' }, [link(i.unico, 'PDF completo'), i.unico ? ' · ' : 'Sem PDF único (confira a pasta) · ', link(i.pasta, 'Pasta com os originais')])
     ]),
     i.situacao === 'Substituída' ? h('div', { class: 'disc', text: i.motivo }) : h('div', { class: 'nota' }, [motivo,
       h('div', { style: 'display:flex;gap:8px;margin-top:6px' }, [
         h('button', { class: 'btn peq', text: 'Deferir', onclick: function () { motivo.value = ''; decidir('Deferida'); } }),
         h('button', { class: 'btn peq perigo', text: 'Indeferir', onclick: function () { decidir('Indeferida'); } })]), aviso]),
-    h('div', { style: 'flex-basis:100%;text-align:right' }, [h('button', { class: 'na', text: 'Excluir', onclick: function () {
+    sup ? null : h('div', { style: 'flex-basis:100%;text-align:right' }, [h('button', { class: 'na', text: 'Excluir', onclick: function () {
       if (!confirm('Excluir o envio de ' + i.nome + ' (' + i.data + ')?\n\nA pasta com os documentos vai para a lixeira do Drive.')) return;
       chamar('excluir', { protocolo: i.protocolo }).then(carregar).catch(function (e) { alert(e.message); });
     } })])
@@ -145,13 +219,13 @@ function formalizou(i) {
 function daEtapa() { return P.inscricoes.filter(function (i) { return i.etapa === atual && i.atual; }); }
 
 function inscricoes() {
-  var etapa = P.etapas[atual];
+  var etapa = P.etapas[atual], sup = P.perfil === 'supervisor';
   var validas = daEtapa().filter(function (i) { return i.situacao !== 'Substituída'; });
   var estados = { antes: 'Ainda não abriu', aberta: 'Aberta', encerrada: 'Fechada' };
   var blocos = [cartao([
     h('span', { class: 'estado ' + (etapa.estado === 'aberta' ? 'aberta' : 'fechada'), text: estados[etapa.estado] }),
     h('p', { class: 'sub', style: 'margin-top:8px', text: (etapa.inicio ? etapa.inicio + ' até ' + etapa.fim : 'Período a definir') + ' · ' + validas.length + ' envio(s) em ' + P.config.semestre }),
-    h('p', {}, [link(new URL('index.html#' + (atual === 'defesa' ? 'defesa' : 'solicitacao'), location.href).href, 'Endereço para os alunos (esta etapa)')]),
+    sup ? null : h('p', {}, [link(new URL('index.html#' + (atual === 'defesa' ? 'defesa' : 'solicitacao'), location.href).href, 'Endereço para os alunos (esta etapa)')]),
     h('button', { class: 'btn sec peq', text: 'PDF do resultado (para publicar)', onclick: resultado }), ' ',
     h('button', { class: 'btn sec peq', text: 'Atualizar', onclick: carregar })
   ])];
@@ -159,7 +233,7 @@ function inscricoes() {
     var lista = daEtapa().filter(function (i) { return i.curso === c.id; });
     var n = lista.filter(function (i) { return i.situacao !== 'Substituída'; }).length;
     var aviso = h('div');
-    var botao = h('button', { class: 'btn peq', text: 'Enviar à coordenação', disabled: !n });
+    var botao = h('button', { class: 'btn peq', text: 'Enviar ao Supervisor', disabled: !n });
     var baixa = h('button', { class: 'btn sec peq', text: 'Baixar arquivo único', disabled: !n });
     function montar() {
       botao.disabled = baixa.disabled = true;
@@ -173,24 +247,23 @@ function inscricoes() {
     function falhou(e) { botao.disabled = baixa.disabled = false; mostrar(aviso, erro(e.message)); }
     baixa.onclick = function () {
       montar().then(function (u) {
-        var a = h('a', { href: URL.createObjectURL(new Blob([u.bytes], { type: 'application/pdf' })), download: u.nome });
-        document.body.appendChild(a); a.click(); a.remove();
+        baixar(u.bytes, u.nome);
         botao.disabled = baixa.disabled = false;
         mostrar(aviso, h('div', { class: 'info', text: 'Arquivo baixado.' }));
       }).catch(falhou);
     };
     botao.onclick = function () {
-      if (!c.emails) return mostrar(aviso, erro('Cadastre o e-mail da coordenação em Configurações.'));
-      if (!confirm('Enviar ' + n + ' envio(s) de ' + c.nome + ', em um arquivo só, para ' + c.emails + '?')) return;
+      if (!c.supEmail) return mostrar(aviso, erro('Cadastre o e-mail do Supervisor de TCC em Configurações.'));
+      if (!confirm('Enviar ' + n + ' envio(s) de ' + c.nome + ', em um arquivo só, para ' + c.supEmail + '?')) return;
       montar().then(function (u) {
         mostrar(aviso, h('div', { class: 'info', text: 'Enviando…' }));
         // acima de ~30 MB o Google não recebe: vai a pasta com os documentos
         var grande = u.bytes.length > 30 * 1024 * 1024;
-        if (grande) alert('O arquivo ficou grande demais para o e-mail. A coordenação vai receber a pasta com os documentos.');
+        if (grande) alert('O arquivo ficou grande demais para o e-mail. O Supervisor vai receber a pasta com os documentos.');
         return chamar('enviarCoordenacao', { curso: c.id, etapa: atual, arquivo: grande ? '' : base64(u.bytes) }).then(carregar);
       }).catch(falhou);
     };
-    blocos.push(cartao([h('h2', { text: c.nome + ' (' + n + ')' }), botao, ' ', baixa, aviso].concat(lista.map(item))));
+    blocos.push(cartao([h('h2', { text: c.nome + ' (' + n + ')' }), sup ? null : botao, ' ', baixa, aviso].concat(lista.map(item))));
   });
   mostrar(app, blocos);
 }
@@ -230,23 +303,36 @@ function configuracoes() {
   var fSit = h('select', {}, [['AUTOMÁTICA', 'Pelas datas'], ['ABERTA', 'Aberta agora'], ['FECHADA', 'Fechada']].map(function (o) { return h('option', { value: o[0], text: o[1] }); }));
   fSit.value = c.formSituacao;
   var cada = h('input', { type: 'checkbox', checked: c.avisarCada === 'SIM' });
-  var emails = {};
-  var campos = P.cursos.map(function (x) { emails[x.id] = texto(x.emails); return h('div', {}, [h('label', { text: x.nome }), emails[x.id]]); });
+  var sups = {};
+  var campos = P.cursos.map(function (x) {
+    var f = sups[x.id] = { nome: texto(x.supNome), mat: texto(x.supMat), email: texto(x.supEmail) }, avisoSenha = h('div');
+    return h('div', { style: 'border-top:1px solid var(--linha);padding-top:10px;margin-top:14px' }, [h('h3', { text: x.nome }),
+      h('label', { text: 'Nome' }), f.nome, h('label', { text: 'Matrícula' }), f.mat, h('label', { text: 'E-mail' }), f.email,
+      x.supMat ? h('p', { class: 'sub', style: 'margin-top:8px', text: x.provisoria ? 'Senha: ainda é a provisória (a matrícula).' : 'Senha: já alterada pelo supervisor.' }) : null,
+      x.supMat && !x.provisoria ? h('button', { class: 'btn sec peq', text: 'Redefinir senha', onclick: function () {
+        if (!confirm('A senha de ' + x.supNome + ' volta a ser a matrícula. Continuar?')) return;
+        chamar('redefinirSenhaSupervisor', { curso: x.id }).then(carregar).catch(function (e) { mostrar(avisoSenha, erro(e.message)); });
+      } }) : null, avisoSenha]);
+  });
   var aviso = h('div');
-  mostrar(app, [cartao([h('h2', { text: 'Semestre' }), sem]),
+  var velho = P.cursos.length && P.cursos[0].supNome === undefined;
+  mostrar(app, [velho ? erro('O Apps Script ainda é o antigo: atualize antes de cadastrar os supervisores, senão eles não são salvos.') : null,
+  cartao([h('h2', { text: 'Semestre' }), sem]),
   cartao([h('h2', { text: 'Pedido de formalização para início do TCC' }), h('p', { class: 'sub', text: 'Datas em branco: o site mostra "período a definir".' }),
     h('label', { text: 'Início (dd/mm/aaaa hh:mm)' }), fIni, h('label', { text: 'Fim (dd/mm/aaaa hh:mm)' }), fFim,
     h('label', { text: 'Situação' }), fSit]),
   cartao([h('h2', { text: 'Inscrição para defesa' }),
     h('label', { text: 'Início (dd/mm/aaaa hh:mm)' }), ini, h('label', { text: 'Fim (dd/mm/aaaa hh:mm)' }), fim,
     h('label', { text: 'Situação' }), sit]),
-  cartao([h('h2', { text: 'Coordenações' }), h('p', { class: 'sub', text: 'Use contas Google (as do IFTO servem). Mais de um e-mail: separe com ponto e vírgula.' })]
-    .concat(campos, [h('label', { class: 'caixa' }, [cada, 'Avisar a coordenação a cada inscrição recebida'])])),
+  cartao([h('h2', { text: 'Supervisores de TCC' }),
+    h('p', { class: 'sub', text: 'Cada um vê e decide só os envios do próprio curso. A senha provisória é a matrícula e é trocada no primeiro acesso: peça que entrem logo depois do cadastro.' }),
+    h('p', {}, [link(new URL('gestor.html#supervisor', location.href).href, 'Endereço de acesso dos supervisores')])]
+    .concat(campos, [h('label', { class: 'caixa' }, [cada, 'Avisar o supervisor por e-mail a cada envio recebido'])])),
   aviso,
   h('button', { class: 'btn', text: 'Salvar', onclick: function () {
     chamar('salvarConfig', {
       config: { semestre: sem.value, inicio: ini.value, fim: fim.value, situacao: sit.value, formInicio: fIni.value, formFim: fFim.value, formSituacao: fSit.value, avisarCada: cada.checked ? 'SIM' : 'NÃO' },
-      cursos: P.cursos.map(function (x) { return { id: x.id, emails: emails[x.id].value }; })
+      cursos: P.cursos.map(function (x) { var f = sups[x.id]; return { id: x.id, supNome: f.nome.value, supMat: f.mat.value, supEmail: f.email.value }; })
     }).then(function () { atual = 'formalizacao'; carregar(); }).catch(function (e) { mostrar(aviso, erro(e.message)); });
   } })]);
 }

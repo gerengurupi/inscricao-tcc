@@ -232,12 +232,13 @@ function formulario() {
 }
 
 function avisoOuForm(x, matricula, nascimento, depois) {
-  var r = INFO.recurso || { estado: 'antes' };
-  if (r.estado === 'aberta') return formRecurso(x, matricula, nascimento, depois);
+  // um período por etapa; o servidor antigo manda um só para as duas
+  var r = (INFO.recurso && (INFO.recurso[x.chave] || INFO.recurso)) || { estado: 'antes' };
+  if (r.estado === 'aberta') return formRecurso(x, matricula, nascimento, depois, r.fim);
   return h('p', { class: 'sub', text: r.estado === 'encerrada' ? 'O período para recurso está encerrado (até ' + r.fim + ').' : (r.inicio ? 'O período para recurso começa em ' + r.inicio + '.' : 'O período para recurso ainda não foi aberto.') });
 }
 
-function formRecurso(x, matricula, nascimento, depois) {
+function formRecurso(x, matricula, nascimento, depois, fim) {
   var texto = h('textarea', { maxlength: '1500', placeholder: 'Explique o que deseja corrigir ou esclarecer (mínimo de 15 caracteres)' });
   var aviso = h('div'), botao = h('button', { class: 'btn', text: 'Enviar recurso', onclick: function () {
     botao.disabled = true;
@@ -245,7 +246,7 @@ function formRecurso(x, matricula, nascimento, depois) {
       .catch(function (e) { botao.disabled = false; mostrar(aviso, h('div', { class: 'erro', text: e.message })); });
   } });
   return h('div', { class: 'cartao' }, [h('strong', { text: 'Entrar com recurso' }),
-    h('p', { class: 'sub', text: 'Você pode registrar um recurso contra o indeferimento até ' + INFO.recurso.fim + '. Só é possível um recurso por envio.' }), texto, h('div', { style: 'height:8px' }), botao, aviso]);
+    h('p', { class: 'sub', text: 'Você pode registrar um recurso contra o indeferimento' + (fim ? ' até ' + fim : '') + '. Só é possível um recurso por envio.' }), texto, h('div', { style: 'height:8px' }), botao, aviso]);
 }
 
 function consulta() {

@@ -303,9 +303,16 @@ function configuracoes() {
   var fIni = texto(c.formInicio), fFim = texto(c.formFim);
   var fSit = h('select', {}, [['AUTOMÁTICA', 'Pelas datas'], ['ABERTA', 'Aberta agora'], ['FECHADA', 'Fechada']].map(function (o) { return h('option', { value: o[0], text: o[1] }); }));
   fSit.value = c.formSituacao;
-  var rIni = texto(c.recInicio || ''), rFim = texto(c.recFim || '');
-  var rSit = h('select', {}, [['AUTOMÁTICA', 'Pelas datas'], ['ABERTA', 'Aberto agora'], ['FECHADA', 'Fechado']].map(function (o) { return h('option', { value: o[0], text: o[1] }); }));
-  rSit.value = c.recSituacao || 'AUTOMÁTICA';
+  function camposRecurso(pre) {
+    var ini = texto(c[pre + 'Inicio'] || ''), fim = texto(c[pre + 'Fim'] || '');
+    var sit = h('select', {}, [['AUTOMÁTICA', 'Pelas datas'], ['ABERTA', 'Aberto agora'], ['FECHADA', 'Fechado']].map(function (o) { return h('option', { value: o[0], text: o[1] }); }));
+    sit.value = c[pre + 'Situacao'] || 'AUTOMÁTICA';
+    return { ini: ini, fim: fim, sit: sit, el: h('div', { style: 'border-top:1px solid var(--linha);padding-top:10px;margin-top:14px' }, [
+      h('h3', { text: 'Recurso contra indeferimento desta etapa' }), h('p', { class: 'sub', text: 'Datas em branco: fechado. O aluno indeferido só vê o campo de recurso dentro deste período.' }),
+      h('label', { text: 'Início (dd/mm/aaaa hh:mm)' }), ini, h('label', { text: 'Fim (dd/mm/aaaa hh:mm)' }), fim,
+      h('label', { text: 'Situação' }), sit]) };
+  }
+  var recForm = camposRecurso('rec'), recDef = camposRecurso('defRec');
   var cada = h('input', { type: 'checkbox', checked: c.avisarCada === 'SIM' });
   var sups = {};
   var campos = P.cursos.map(function (x) {
@@ -320,17 +327,14 @@ function configuracoes() {
   });
   var aviso = h('div');
   var velho = P.cursos.length && P.cursos[0].supNome === undefined;
-  mostrar(app, [velho ? erro('O Apps Script ainda é o antigo: atualize antes de cadastrar os supervisores, senão eles não são salvos.') : null,
+  mostrar(app, [c.defRecInicio === undefined ? erro('O Apps Script ainda é o antigo: atualize antes de salvar o recurso da defesa.') : null, velho ? erro('O Apps Script ainda é o antigo: atualize antes de cadastrar os supervisores, senão eles não são salvos.') : null,
   cartao([h('h2', { text: 'Semestre' }), sem]),
   cartao([h('h2', { text: 'Registro de Formalização para Início de TCC' }), h('p', { class: 'sub', text: 'Datas em branco: o site mostra "período a definir".' }),
     h('label', { text: 'Início (dd/mm/aaaa hh:mm)' }), fIni, h('label', { text: 'Fim (dd/mm/aaaa hh:mm)' }), fFim,
-    h('label', { text: 'Situação' }), fSit]),
+    h('label', { text: 'Situação' }), fSit, recForm.el]),
   cartao([h('h2', { text: 'Inscrição para Defesa' }),
     h('label', { text: 'Início (dd/mm/aaaa hh:mm)' }), ini, h('label', { text: 'Fim (dd/mm/aaaa hh:mm)' }), fim,
-    h('label', { text: 'Situação' }), sit]),
-  cartao([h('h2', { text: 'Recurso contra indeferimento' }), h('p', { class: 'sub', text: 'Enquanto estiver fechado, o aluno com envio indeferido não vê o campo de recurso. Datas em branco: fechado.' }),
-    h('label', { text: 'Início (dd/mm/aaaa hh:mm)' }), rIni, h('label', { text: 'Fim (dd/mm/aaaa hh:mm)' }), rFim,
-    h('label', { text: 'Situação' }), rSit]),
+    h('label', { text: 'Situação' }), sit, recDef.el]),
   cartao([h('h2', { text: 'Supervisores de TCC' }),
     h('p', { class: 'sub', text: 'Cada um vê e decide só os envios do próprio curso. A senha provisória é a matrícula e é trocada no primeiro acesso: peça que entrem logo depois do cadastro.' }),
     h('p', {}, [link(new URL('gestor.html#supervisor', location.href).href, 'Endereço de acesso dos supervisores')])]
@@ -338,7 +342,7 @@ function configuracoes() {
   aviso,
   h('button', { class: 'btn', text: 'Salvar', onclick: function () {
     chamar('salvarConfig', {
-      config: { semestre: sem.value, inicio: ini.value, fim: fim.value, situacao: sit.value, formInicio: fIni.value, formFim: fFim.value, formSituacao: fSit.value, recInicio: rIni.value, recFim: rFim.value, recSituacao: rSit.value, avisarCada: cada.checked ? 'SIM' : 'NÃO' },
+      config: { semestre: sem.value, inicio: ini.value, fim: fim.value, situacao: sit.value, formInicio: fIni.value, formFim: fFim.value, formSituacao: fSit.value, recInicio: recForm.ini.value, recFim: recForm.fim.value, recSituacao: recForm.sit.value, defRecInicio: recDef.ini.value, defRecFim: recDef.fim.value, defRecSituacao: recDef.sit.value, avisarCada: cada.checked ? 'SIM' : 'NÃO' },
       cursos: P.cursos.map(function (x) { var f = sups[x.id]; return { id: x.id, supNome: f.nome.value, supMat: f.mat.value, supEmail: f.email.value }; })
     }).then(function () { atual = 'formalizacao'; carregar(); }).catch(function (e) { mostrar(aviso, erro(e.message)); });
   } })]);

@@ -191,7 +191,7 @@ async function arquivoUnico(curso, lista, avisar) {
   var brasao = await carregarBrasao();
   var capa = new jspdf.jsPDF({ unit: 'mm', format: 'a4' });
   var titulo = P.etapas[atual].nome.toUpperCase() + ' – ' + P.config.semestre;
-  var y = cabecalhoPdf(capa, brasao, [titulo, curso.nome]);
+  var y = cabecalhoPdf(capa, brasao, [identificacaoEdital(P.config.edital), titulo, curso.nome]);
   capa.setFont('times', 'normal').setFontSize(11);
   lista.forEach(function (i, n) {
     var l = capa.splitTextToSize((n + 1) + '. ' + i.nome + ' (' + i.matricula + ') – ' + i.situacao + '. Orientação: ' + i.orientador + '.', 170);
@@ -199,6 +199,7 @@ async function arquivoUnico(curso, lista, avisar) {
     capa.text(l, 20, y);
     y += l.length * 5.5 + 2;
   });
+  rodapePdf(capa);
   var saida = await PDFLib.PDFDocument.load(capa.output('arraybuffer')), faltaram = [];
   for (var n = 0; n < lista.length; n++) {
     avisar('Juntando ' + (n + 1) + ' de ' + lista.length + '…');
@@ -272,7 +273,7 @@ function inscricoes() {
 function resultado() {
   carregarBrasao().then(function (brasao) {
     var doc = new jspdf.jsPDF({ unit: 'mm', format: 'a4' });
-    var y = cabecalhoPdf(doc, brasao, [(atual === 'defesa' ? 'RESULTADO DAS INSCRIÇÕES PARA DEFESA DE TCC – ' : 'REGISTROS DE FORMALIZAÇÃO PARA INÍCIO DE TCC – ') + P.config.semestre]);
+    var y = cabecalhoPdf(doc, brasao, [identificacaoEdital(P.config.edital), (atual === 'defesa' ? 'RESULTADO DAS INSCRIÇÕES PARA DEFESA DE TCC – ' : 'REGISTROS DE FORMALIZAÇÃO PARA INÍCIO DE TCC – ') + P.config.semestre]);
     function linha(t, negrito) {
       doc.setFont('times', negrito ? 'bold' : 'normal').setFontSize(11);
       var l = doc.splitTextToSize(t, 170);
@@ -290,6 +291,7 @@ function resultado() {
     });
     var pendentes = daEtapa().filter(function (i) { return i.situacao === 'Recebida' || i.situacao === 'Em recurso'; }).length;
     if (pendentes && !confirm('Há ' + pendentes + ' inscrição(ões) sem decisão, que ficam fora da lista. Gerar assim mesmo?')) return;
+    rodapePdf(doc);
     doc.save((atual === 'defesa' ? 'Resultado defesas TCC ' : 'Resultado registros de formalização TCC ') + P.config.semestre.replace('/', '.') + '.pdf');
   });
 }
@@ -297,7 +299,7 @@ function resultado() {
 function configuracoes() {
   var c = P.config;
   function texto(v) { return h('input', { type: 'text', value: v }); }
-  var sem = texto(c.semestre), ini = texto(c.inicio), fim = texto(c.fim);
+  var sem = texto(c.semestre), ini = texto(c.inicio), fim = texto(c.fim), ed = texto(identificacaoEdital(c.edital));
   var sit = h('select', {}, [['AUTOMÁTICA', 'Pelas datas'], ['ABERTA', 'Aberta agora'], ['FECHADA', 'Fechada']].map(function (o) { return h('option', { value: o[0], text: o[1] }); }));
   sit.value = c.situacao;
   var fIni = texto(c.formInicio), fFim = texto(c.formFim);
@@ -327,8 +329,10 @@ function configuracoes() {
   });
   var aviso = h('div');
   var velho = P.cursos.length && P.cursos[0].supNome === undefined;
-  mostrar(app, [c.defRecInicio === undefined ? erro('O Apps Script ainda é o antigo: atualize antes de salvar o recurso da defesa.') : null, velho ? erro('O Apps Script ainda é o antigo: atualize antes de cadastrar os supervisores, senão eles não são salvos.') : null,
-  cartao([h('h2', { text: 'Semestre' }), sem]),
+  mostrar(app, [c.edital === undefined ? erro('O Apps Script ainda é o antigo: atualize antes de mudar a identificação do edital.') : null, c.defRecInicio === undefined ? erro('O Apps Script ainda é o antigo: atualize antes de salvar o recurso da defesa.') : null, velho ? erro('O Apps Script ainda é o antigo: atualize antes de cadastrar os supervisores, senão eles não são salvos.') : null,
+  cartao([h('h2', { text: 'Semestre' }), sem,
+    h('h3', { text: 'Identificação do edital', style: 'margin-top:14px' }), ed,
+    h('p', { class: 'sub', text: 'Sai no cabeçalho dos anexos. Ex.: EDITAL Nº 48/2026/GUR/REI/IFTO, DE 11 DE DEZEMBRO DE 2026' })]),
   cartao([h('h2', { text: 'Registro de Formalização para Início de TCC' }), h('p', { class: 'sub', text: 'Datas em branco: o site mostra "período a definir".' }),
     h('label', { text: 'Início (dd/mm/aaaa hh:mm)' }), fIni, h('label', { text: 'Fim (dd/mm/aaaa hh:mm)' }), fFim,
     h('label', { text: 'Situação' }), fSit, recForm.el]),
@@ -342,7 +346,7 @@ function configuracoes() {
   aviso,
   h('button', { class: 'btn', text: 'Salvar', onclick: function () {
     chamar('salvarConfig', {
-      config: { semestre: sem.value, inicio: ini.value, fim: fim.value, situacao: sit.value, formInicio: fIni.value, formFim: fFim.value, formSituacao: fSit.value, recInicio: recForm.ini.value, recFim: recForm.fim.value, recSituacao: recForm.sit.value, defRecInicio: recDef.ini.value, defRecFim: recDef.fim.value, defRecSituacao: recDef.sit.value, avisarCada: cada.checked ? 'SIM' : 'NÃO' },
+      config: { semestre: sem.value, edital: ed.value, inicio: ini.value, fim: fim.value, situacao: sit.value, formInicio: fIni.value, formFim: fFim.value, formSituacao: fSit.value, recInicio: recForm.ini.value, recFim: recForm.fim.value, recSituacao: recForm.sit.value, defRecInicio: recDef.ini.value, defRecFim: recDef.fim.value, defRecSituacao: recDef.sit.value, avisarCada: cada.checked ? 'SIM' : 'NÃO' },
       cursos: P.cursos.map(function (x) { var f = sups[x.id]; return { id: x.id, supNome: f.nome.value, supMat: f.mat.value, supEmail: f.email.value }; })
     }).then(function () { atual = 'formalizacao'; carregar(); }).catch(function (e) { mostrar(aviso, erro(e.message)); });
   } })]);

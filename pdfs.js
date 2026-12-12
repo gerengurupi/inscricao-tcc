@@ -1,16 +1,35 @@
 // Gera os anexos preenchidos (jsPDF) e junta tudo em um PDF só (pdf-lib).
 
+// mesmo cabeçalho e rodapé dos documentos do edital no SEI
+var ORGAO = ['Ministério da Educação', 'Secretaria de Educação Profissional e Tecnológica',
+  'Instituto Federal de Educação, Ciência e Tecnologia do Tocantins', 'Campus Gurupi', 'Direção-geral'];
+var ENDERECO = ['Alameda Madrid, 545, Setor Jardim Sevilha — CEP 77.410-470',
+  'Gurupi/TO — (63) 3311-5400 | portal.ifto.edu.br/gurupi — gurupi@ifto.edu.br'];
+// o gestor muda em Configurações; este vale se o servidor ainda não manda o campo
+var EDITAL_PADRAO = 'EDITAL Nº 48/2026/GUR/REI/IFTO, DE 11 DE DEZEMBRO DE 2026';
+function identificacaoEdital(v) { return v === undefined ? EDITAL_PADRAO : v; }
+
 /** Cabeçalho do IFTO; devolve a altura onde o texto começa. */
 function cabecalhoPdf(doc, brasao, linhas) {
-  var L = doc.internal.pageSize.getWidth(), y = 12;
-  if (brasao) { doc.addImage(brasao, 'JPEG', L / 2 - 8, y, 16, 17); y += 21; }
+  var L = doc.internal.pageSize.getWidth(), y = 10;
+  if (brasao) { doc.addImage(brasao, 'JPEG', L / 2 - 7, y, 14, 15); y += 19; }
   doc.setFont('times', 'normal').setFontSize(10);
-  ['Ministério da Educação', 'Instituto Federal de Educação, Ciência e Tecnologia do Tocantins', 'Campus Gurupi']
-    .forEach(function (t) { doc.text(t, L / 2, y, { align: 'center' }); y += 4.5; });
-  y += 4;
+  ORGAO.forEach(function (t) { doc.text(t, L / 2, y, { align: 'center' }); y += 4.2; });
+  y += 3;
   doc.setFont('times', 'bold').setFontSize(12);
-  linhas.forEach(function (t) { doc.splitTextToSize(t, 170).forEach(function (s) { doc.text(s, L / 2, y, { align: 'center' }); y += 5.5; }); });
+  linhas.filter(Boolean).forEach(function (t) { doc.splitTextToSize(t, 170).forEach(function (s) { doc.text(s, L / 2, y, { align: 'center' }); y += 5.5; }); });
   return y + 4;
+}
+
+/** Endereço do campus no pé de todas as páginas; chamar depois de montar o documento. */
+function rodapePdf(doc) {
+  var L = doc.internal.pageSize.getWidth(), A = doc.internal.pageSize.getHeight();
+  for (var n = 1; n <= doc.getNumberOfPages(); n++) {
+    doc.setPage(n);
+    doc.setLineWidth(0.2).line(20, A - 16, L - 20, A - 16);
+    doc.setFont('times', 'normal').setFontSize(9);
+    doc.text(ENDERECO, L / 2, A - 11.5, { align: 'center' });
+  }
 }
 
 function carregarBrasao() {
@@ -19,28 +38,45 @@ function carregarBrasao() {
   }).catch(function () { return null; });
 }
 
-/** Anexos pedidos (números de 1 a 5) já preenchidos, prontos para assinar. */
-function gerarAnexos(d, curso, semestre, brasao, quais) {
+/** Anexos pedidos (números de 1 a 7); o que faltar em d sai como linha em branco. */
+function gerarAnexos(d, curso, semestre, brasao, quais, edital) {
   var doc = new jspdf.jsPDF({ unit: 'mm', format: 'a4' }), y, M = 20, W = 170, paginas = 0;
   var quer = function (n) { return quais.indexOf(n) >= 0; };
 
   function nova(titulo, num) {
     if (paginas++) doc.addPage();
-    y = cabecalhoPdf(doc, brasao, ['ANEXO ' + ['I', 'II', 'III', 'IV', 'V'][num - 1], titulo]);
+    y = cabecalhoPdf(doc, brasao, [identificacaoEdital(edital), 'ANEXO ' + ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][num - 1], titulo]);
     doc.setFont('times', 'normal').setFontSize(11);
   }
+  // passa para a página seguinte o que não couber acima do rodapé
+  function cabe(altura) { if (y + altura > 277) { doc.addPage(); y = 20; } }
+  function v(valor) { return valor || '________________________________________'; }
   function p(texto, opc) {
     opc = opc || {};
     doc.setFont('times', opc.negrito ? 'bold' : 'normal');
     var linhas = doc.splitTextToSize(texto, W);
+    cabe((linhas.length - 1) * 5.2);
     doc.text(linhas, M, y, { lineHeightFactor: 1.35 });
     y += linhas.length * 5.2 + (opc.depois === undefined ? 2 : opc.depois);
   }
   function assinatura(nome, papel) {
+    cabe(24);
     y += 14;
     doc.line(55, y, 155, y);
     doc.setFont('times', 'normal').text([nome, papel], 105, y + 4.5, { align: 'center' });
     y += 16;
+  }
+  /** Duas assinaturas lado a lado. */
+  function assinaturas(pares) {
+    cabe(22);
+    y += 12;
+    doc.setFont('times', 'normal');
+    pares.forEach(function (par, i) {
+      var x = i ? 110 : M;
+      doc.line(x, y, x + 80, y);
+      doc.text([par[0], par[1]], x + 40, y + 4.5, { align: 'center' });
+    });
+    y += 12;
   }
   function data() { y += 3; p('Gurupi, ____ de ________________ de ________.'); }
   function pessoa(papel, nome, tit, email, tel) {
@@ -107,7 +143,7 @@ function gerarAnexos(d, curso, semestre, brasao, quais) {
   p('Estudante: ' + d.nome, { depois: 0 });
   p('Orientador(a)/Coorientador(a): ' + prof + (d.coorientador ? ' / ' + d.coorientador : ''));
   var cols = [10, 24, 22, 54, 24, 36], tit = ['Qt.', 'Data', 'Horário', 'Atividades desenvolvidas', 'Local', 'Assinaturas'];
-  var x = M, alt = 8.4;
+  var x = M, alt = 8.2;
   doc.setFontSize(9);
   cols.forEach(function (c, i) { doc.rect(x, y, c, 7); doc.text(tit[i], x + 1.5, y + 4.7); x += c; });
   y += 7;
@@ -124,10 +160,7 @@ function gerarAnexos(d, curso, semestre, brasao, quais) {
   doc.setFontSize(11);
   y += 3;
   data();
-  y -= 6;
-  assinatura(d.nome, 'Estudante');
-  y -= 5;
-  assinatura(prof, 'Orientador(a)');
+  assinaturas([[d.nome, 'Estudante'], [prof, 'Orientador(a)']]);
 
   }
 
@@ -143,13 +176,57 @@ function gerarAnexos(d, curso, semestre, brasao, quais) {
     assinatura(prof, 'Professor(a) Orientador(a)');
     assinatura(d.coorientador, 'Coorientador(a)');
   }
+
+  if (quer(6)) {
+    nova('ENTREGA DE TRABALHO DE CONCLUSÃO DE CURSO', 6);
+    p('REQUISITOS', { negrito: true });
+    p('1) Os trabalhos serão recebidos pela Biblioteca, exclusivamente em meio digital.');
+    p('2) O depósito do TCC deverá ocorrer em até 15 dias após a data da sua defesa, respeitando e incorporando as observações da Banca Examinadora.');
+    p('3) Normalizar o trabalho acadêmico de acordo com as orientações estabelecidas no Regulamento de TCC do IFTO e nas “Diretrizes para a elaboração de Trabalho de Conclusão de Curso de Graduação”.');
+    p('4) Providenciar a ficha catalográfica do TCC (acessar o Gerador Automático de Ficha Catalográfica, preenchendo o formulário com os dados bibliográficos do TCC e seguindo as orientações do tutorial: https://portal.ifto.edu.br/ > Acesso a sistemas > Sistemas Acadêmicos > Ficha Catalográfica).');
+    p('*A folha contendo a ficha catalográfica deverá ser inserida no verso da folha de rosto do trabalho acadêmico em formato eletrônico.');
+    p('5) Imprimir, preencher, assinar, digitalizar e salvar em formato PDF o Termo de Autorização para Divulgação na Biblioteca Digital do IFTO e a Declaração de Autoria de Trabalho.');
+    p('OBS.: TCCs com mais de um autor deverão acompanhar Termo e Declaração individualizados.');
+    p('6) Salvar o TCC em formato PDF, em arquivo único (da capa aos anexos).');
+    p('INSTRUÇÕES PARA ENVIO DO TCC DIGITAL À BIBLIOTECA', { negrito: true });
+    p('1) O orientador deverá enviar o processo SEI, com a versão definitiva do TCC, ao Supervisor de TCC, juntamente com o Termo de Autorização para Divulgação e a Declaração de Autoria de Trabalho, devidamente assinados. Os documentos (TCC + termo + declaração) deverão estar em formato PDF.');
+    p('OBS.: A versão definitiva deve incluir as sugestões da Banca Avaliadora.');
+    p('2) O Supervisor de TCC deverá abrir um processo no SEI para cada TCC, anexando os arquivos (TCC + termo + declaração), e os enviar à biblioteca juntamente com a Folha de Aprovação da Banca com assinatura dos avaliadores.');
+    p('3) A biblioteca recebe e valida os arquivos submetidos no processo e devolve para o Supervisor.');
+    p('OBS.: A validação se dá com a completude da documentação exigida e requisitos acima citados.');
+  }
+
+  if (quer(7)) {
+    nova('TERMO DE AUTORIZAÇÃO PARA DIVULGAÇÃO', 7);
+    p('1) Identificação do autor/trabalho:', { negrito: true });
+    p('Autor: ' + v(d.nome));
+    p('RG: ___________________     CPF: ___________________     Matrícula: ' + v(d.matricula));
+    p('Telefone: ' + v(d.telefone) + '     E-mail: ' + v(d.email));
+    p('Título: ' + v(d.titulo));
+    p('Professor(a) Orientador(a): ' + v(d.orientador));
+    p('Professor(a) Coorientador(a) (se houver): ' + v(d.coorientador));
+    p('Curso/Programa: ' + v(curso));
+    p('Campus: Gurupi     Data da defesa: ____/____/______', { depois: 4 });
+    p('2) Tipo de defesa:', { negrito: true });
+    p('( X ) Trabalho de conclusão de curso de graduação (TCC)', { depois: 0 });
+    p('(     ) Trabalho de conclusão de curso de especialização (TCCE)', { depois: 4 });
+    p('3) Tipo de documento:', { negrito: true });
+    p('(     ) Artigo Científico     (     ) Projeto de Pesquisa     (     ) Dissertação     (     ) Tese', { depois: 4 });
+    p('4) Quanto à disponibilização do documento: liberação para publicação:', { negrito: true });
+    p('Na qualidade de titular dos direitos de autor da publicação, autorizo o IFTO a disponibilizar o conteúdo na Biblioteca Digital e/ou Repositório Institucional, sem ressarcimento dos direitos autorais, de acordo com a Lei nº 9.610/98, o texto integral da obra acima citada, conforme permissões assinaladas, para fins de leitura, impressão e/ou download, a título de divulgação da produção científica brasileira, a partir desta data.');
+    y += 4;
+    p('_______________________________, ____/____/________');
+    p('Local e data');
+    assinatura(v(d.nome), 'Assinatura do Autor');
+  }
+  rodapePdf(doc);
   return doc;
 }
 
 /** Capa com os dados + todos os anexos num PDF só. Devolve Uint8Array. */
-async function juntarPdfs(d, curso, semestre, arquivos, brasao, titulo) {
+async function juntarPdfs(d, curso, semestre, arquivos, brasao, titulo, edital) {
   var capa = new jspdf.jsPDF({ unit: 'mm', format: 'a4' });
-  var y = cabecalhoPdf(capa, brasao, [titulo.toUpperCase() + ' – ' + semestre, curso]);
+  var y = cabecalhoPdf(capa, brasao, [identificacaoEdital(edital), titulo.toUpperCase() + ' – ' + semestre, curso]);
   capa.setFont('times', 'normal').setFontSize(12);
   [['Estudante', d.nome], ['Matrícula', d.matricula], ['E-mail', d.email], ['Telefone', d.telefone], ['Título', d.titulo],
     ['Orientador(a)', d.orientador], ['Coorientador(a)', d.coorientador || '—'], ['Avaliador 1', d.avaliador1],
@@ -159,6 +236,7 @@ async function juntarPdfs(d, curso, semestre, arquivos, brasao, titulo) {
       capa.text(l, 20, y);
       y += l.length * 5.5 + 2;
     });
+  rodapePdf(capa);
   var saida = await PDFLib.PDFDocument.load(capa.output('arraybuffer'));
   for (var i = 0; i < arquivos.length; i++) await anexarArquivo(saida, arquivos[i].bytes);
   return saida.save();

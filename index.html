@@ -105,7 +105,17 @@ function inicio() {
       h('div', {}, [h('div', { class: 'tit', text: (i + 1) + '. ' + INFO.etapas[e].nome }),
         h('div', { class: 'det', text: DESCRICAO[e] }), h('div', { class: 'det prazo', text: periodoTexto(e) })]),
       h('span', { class: 'seta', text: aberta ? '›' : '🔒' })]);
-  }))), consulta()]);
+  }))), consulta(), posDefesa()]);
+}
+
+/** Anexos VI e VII, usados depois da defesa (quando as duas etapas já estão fechadas). */
+function posDefesa() {
+  return cartao([h('h2', { text: 'Depois da defesa' }),
+    h('p', { class: 'sub', text: 'Anexo VI (entrega do TCC à Biblioteca) e Anexo VII (autorização para divulgação). Saem preenchidos com o que você digitou neste aparelho; o resto fica em branco.' }),
+    h('button', { class: 'btn sec', text: 'Baixar Anexos VI e VII', onclick: function () {
+      var c = INFO.cursos.filter(function (x) { return x.id === guardado.curso; })[0];
+      gerarAnexos(guardado, c ? c.nome : '', INFO.semestre, brasao, [6, 7], INFO.edital).save('Anexos VI e VII.pdf');
+    } })]);
 }
 
 function rotas() {
@@ -196,7 +206,7 @@ function formulario() {
 
   function baixarAnexos(quais, nome) {
     return function () {
-      if (conferir(avisoGerar)) gerarAnexos(dados(), nomeCurso(), INFO.semestre, brasao, quais).save(nome + ' - ' + dados().nome + '.pdf');
+      if (conferir(avisoGerar)) gerarAnexos(dados(), nomeCurso(), INFO.semestre, brasao, quais, INFO.edital).save(nome + ' - ' + dados().nome + '.pdf');
     };
   }
 
@@ -300,7 +310,7 @@ async function enviar(tipos, entradas, botao, aviso) {
   try {
     for (var j = 0; j < lista.length; j++) lista[j].bytes = new Uint8Array(await lista[j].file.arrayBuffer());
     var unico = '';
-    try { unico = base64(await juntarPdfs(d, nomeCurso(), INFO.semestre, lista, brasao, INFO.etapas[ETAPA].nome)); } catch (e) { console.warn('PDF único não gerado', e); }
+    try { unico = base64(await juntarPdfs(d, nomeCurso(), INFO.semestre, lista, brasao, INFO.etapas[ETAPA].nome, INFO.edital)); } catch (e) { console.warn('PDF único não gerado', e); }
     // o mesmo código nas repetições impede inscrição em duplicidade
     codigoEnvio = codigoEnvio || (Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12));
     var r = await api('enviar', { codigo: codigoEnvio, etapa: ETAPA, curso: campos.curso.value, dados: d, unico: unico,

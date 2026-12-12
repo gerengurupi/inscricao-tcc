@@ -87,7 +87,7 @@ function gerarAnexos(d, curso, semestre, brasao, quais, edital) {
   var prof = d.orientador;
 
   if (quer(1)) {
-  nova('REGISTRO DE FORMALIZAÇÃO PARA INÍCIO DE TRABALHO DE CONCLUSÃO DE CURSO', 1);
+  nova('REGISTRO DE FORMALIZAÇÃO DE TRABALHO DE CONCLUSÃO DE CURSO', 1);
   p('Curso: ' + curso + '     Semestre: ' + semestre);
   p('Estudante: ' + d.nome);
   p('Matrícula: ' + d.matricula);

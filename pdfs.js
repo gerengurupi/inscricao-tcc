@@ -42,6 +42,11 @@ function carregarBrasao() {
 function gerarAnexos(d, curso, semestre, brasao, quais, edital) {
   var doc = new jspdf.jsPDF({ unit: 'mm', format: 'a4' }), y, M = 20, W = 170, paginas = 0;
   var quer = function (n) { return quais.indexOf(n) >= 0; };
+  // TCC em dupla: textos com os dois nomes; autoria (III) e termo (VII) saem um por estudante
+  var autores = [{ nome: d.nome, matricula: d.matricula, email: d.email, telefone: d.telefone }];
+  if (d.colegaNome) autores.push({ nome: d.colegaNome, matricula: d.colegaMat || '', email: d.colegaEmail || '', telefone: '' });
+  var rotEst = autores.length > 1 ? 'Estudantes: ' : 'Estudante: ';
+  d = Object.assign({}, d, { nome: autores.map(function (a) { return a.nome; }).join(' e '), matricula: autores.map(function (a) { return a.matricula; }).join(' e ') });
 
   function nova(titulo, num) {
     if (paginas++) doc.addPage();
@@ -78,6 +83,7 @@ function gerarAnexos(d, curso, semestre, brasao, quais, edital) {
     });
     y += 12;
   }
+  function assEst() { autores.forEach(function (a) { assinatura(a.nome, 'Estudante'); }); }
   function data() { y += 3; p('Gurupi, ____ de ________________ de ________.'); }
   function pessoa(papel, nome, tit, email, tel) {
     p(papel, { negrito: true, depois: 0 });
@@ -89,7 +95,7 @@ function gerarAnexos(d, curso, semestre, brasao, quais, edital) {
   if (quer(1)) {
   nova('REGISTRO DE FORMALIZAÇÃO DE TRABALHO DE CONCLUSÃO DE CURSO', 1);
   p('Curso: ' + curso + '     Semestre: ' + semestre);
-  p('Estudante: ' + d.nome);
+  p(rotEst + d.nome);
   p('Matrícula: ' + d.matricula);
   p('Título provisório: ' + d.titulo);
   p('Professor(a) Orientador(a): ' + prof);
@@ -100,7 +106,7 @@ function gerarAnexos(d, curso, semestre, brasao, quais, edital) {
   p('Cronograma de encontros para orientação (Art. 9º, § 1º):', { depois: 0 });
   p(d.cronograma || '_______________________________________________________________________________');
   data();
-  assinatura(d.nome, 'Estudante');
+  assEst();
   assinatura(prof, 'Professor(a) Orientador(a)');
   assinatura('', 'Professor(a) Supervisor(a) de TCC');
 
@@ -118,15 +124,15 @@ function gerarAnexos(d, curso, semestre, brasao, quais, edital) {
   pessoa('Suplente', d.suplenteNome, d.suplenteTit, d.suplenteEmail, d.suplenteTel);
   if (d.coorientador) p('Coorientador(a): ' + d.coorientador);
   data();
-  assinatura(d.nome, 'Estudante');
+  assEst();
   assinatura(prof, 'Professor(a) Orientador(a)');
   p('A ser preenchido pelo(a) Professor(a) Supervisor(a) do TCC. O trabalho será apresentado na data ____/____/______, horário ________, local ______________________.');
 
   }
 
-  if (quer(3)) {
+  if (quer(3)) autores.forEach(function (a) {
   nova('DECLARAÇÃO DE AUTORIA DE TRABALHO (Lei nº 9.610, de 19/02/1998)', 3);
-  p('Estudante: ' + d.nome);
+  p('Estudante: ' + a.nome);
   p('Orientador(a): ' + prof);
   p('Coorientador(a) (se houver): ' + (d.coorientador || '—'));
   p('Título do Trabalho: ' + d.titulo);
@@ -134,13 +140,13 @@ function gerarAnexos(d, curso, semestre, brasao, quais, edital) {
   p('O Código Penal em vigor, no capítulo que trata dos crimes contra a propriedade intelectual, dispõe sobre o crime de violação de direito autoral: Art. 184. Violar direitos de autor e os que lhe são conexos: Pena – detenção, de 3 (três) meses a 1 (um) ano, ou multa. § 1º Se a violação consistir em reprodução total ou parcial, com intuito de lucro direto ou indireto, por qualquer meio ou processo, de obra intelectual, interpretação, execução ou fonograma, sem autorização expressa do autor, do artista intérprete ou executante, do produtor, conforme o caso, ou de quem o represente: Pena – reclusão de 2 (dois) a 4 (quatro) anos, e multa. § 2º Na mesma pena do § 1º incorre quem, com intuito de lucro direto ou indireto, distribui, vende, expõe à venda, aluga, introduz no País, adquire, oculta, tem em depósito, original ou cópia de obra intelectual ou fonograma reproduzido com violação do direito de autor, do direito de artista intérprete ou executante ou do direito do produtor de fonograma, ou, ainda, aluga original ou cópia de obra intelectual ou fonograma, sem a expressa autorização dos titulares dos direitos ou de quem os represente.');
   p('Declaro, ainda, ser de minha autoria e de minha inteira responsabilidade o texto apresentado no Trabalho de Conclusão de Curso.');
   data();
-  assinatura(d.nome, 'Estudante');
+  assinatura(a.nome, 'Estudante');
 
-  }
+  });
 
   if (quer(4)) {
   nova('RELATÓRIO DE FREQUÊNCIA', 4);
-  p('Estudante: ' + d.nome, { depois: 0 });
+  p(rotEst + d.nome, { depois: 0 });
   p('Orientador(a)/Coorientador(a): ' + prof + (d.coorientador ? ' / ' + d.coorientador : ''));
   var cols = [10, 24, 22, 54, 24, 36], tit = ['Qt.', 'Data', 'Horário', 'Atividades desenvolvidas', 'Local', 'Assinaturas'];
   var x = M, alt = 8.2;
@@ -160,7 +166,7 @@ function gerarAnexos(d, curso, semestre, brasao, quais, edital) {
   doc.setFontSize(11);
   y += 3;
   data();
-  assinaturas([[d.nome, 'Estudante'], [prof, 'Orientador(a)']]);
+  if (autores.length > 1) { assEst(); assinatura(prof, 'Orientador(a)'); } else assinaturas([[d.nome, 'Estudante'], [prof, 'Orientador(a)']]);
 
   }
 
@@ -172,7 +178,7 @@ function gerarAnexos(d, curso, semestre, brasao, quais, edital) {
       ' do Instituto Federal de Educação, Ciência e Tecnologia do Tocantins – Campus Gurupi, convida Vossa Senhoria para realizar as orientações necessárias como coorientador(a), com ciência e anuência do(a) Professor(a) Orientador(a) ' +
       prof + ', no Projeto de TCC "' + d.titulo + '".');
     data();
-    assinatura(d.nome, 'Estudante');
+    assEst();
     assinatura(prof, 'Professor(a) Orientador(a)');
     assinatura(d.coorientador, 'Coorientador(a)');
   }
@@ -196,12 +202,12 @@ function gerarAnexos(d, curso, semestre, brasao, quais, edital) {
     p('OBS.: A validação se dá com a completude da documentação exigida e requisitos acima citados.');
   }
 
-  if (quer(7)) {
+  if (quer(7)) autores.forEach(function (a) {
     nova('TERMO DE AUTORIZAÇÃO PARA DIVULGAÇÃO', 7);
     p('1) Identificação do autor/trabalho:', { negrito: true });
-    p('Autor: ' + v(d.nome));
-    p('RG: ___________________     CPF: ___________________     Matrícula: ' + v(d.matricula));
-    p('Telefone: ' + v(d.telefone) + '     E-mail: ' + v(d.email));
+    p('Autor: ' + v(a.nome));
+    p('RG: ___________________     CPF: ___________________     Matrícula: ' + v(a.matricula));
+    p('Telefone: ' + v(a.telefone) + '     E-mail: ' + v(a.email));
     p('Título: ' + v(d.titulo));
     p('Professor(a) Orientador(a): ' + v(d.orientador));
     p('Professor(a) Coorientador(a) (se houver): ' + v(d.coorientador));
@@ -217,8 +223,8 @@ function gerarAnexos(d, curso, semestre, brasao, quais, edital) {
     y += 4;
     p('_______________________________, ____/____/________');
     p('Local e data');
-    assinatura(v(d.nome), 'Assinatura do Autor');
-  }
+    assinatura(v(a.nome), 'Assinatura do Autor');
+  });
   rodapePdf(doc);
   return doc;
 }
@@ -228,7 +234,7 @@ async function juntarPdfs(d, curso, semestre, arquivos, brasao, titulo, edital) 
   var capa = new jspdf.jsPDF({ unit: 'mm', format: 'a4' });
   var y = cabecalhoPdf(capa, brasao, [identificacaoEdital(edital), titulo.toUpperCase() + ' – ' + semestre, curso]);
   capa.setFont('times', 'normal').setFontSize(12);
-  [['Estudante', d.nome], ['Matrícula', d.matricula], ['E-mail', d.email], ['Telefone', d.telefone], ['Título', d.titulo],
+  [[d.colegaNome ? 'Estudantes (dupla)' : 'Estudante', d.colegaNome ? d.nome + ' e ' + d.colegaNome : d.nome], ['Matrícula', d.colegaNome ? d.matricula + ' e ' + d.colegaMat : d.matricula], ['E-mail', d.email], ['Telefone', d.telefone], ['Título', d.titulo],
     ['Orientador(a)', d.orientador], ['Coorientador(a)', d.coorientador || '—'], ['Avaliador 1', d.avaliador1],
     ['Avaliador 2', d.avaliador2], ['Suplente', d.suplente], ['Cronograma', d.cronograma], ['Documentos', arquivos.map(function (a) { return a.rotulo; }).join('; ')],
     ['Enviada em', new Date().toLocaleString('pt-BR')]].filter(function (par) { return par[1]; }).forEach(function (par) {

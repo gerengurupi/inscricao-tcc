@@ -28,7 +28,7 @@ var app = document.getElementById('app'), INFO, brasao, ETAPA = 'defesa';
 var RASCUNHO = 'tcc-rascunho';
 var guardado = {};
 try { guardado = JSON.parse(localStorage.getItem(RASCUNHO)) || {}; } catch (e) {}
-var campos = {};
+var campos = {}, repintarDupla = function () {};
 
 function cartao(filhos) { return h('div', { class: 'cartao' }, filhos); }
 function falha(e) { mostrar(app, cartao([h('div', { class: 'erro', text: e.message || e }), h('button', { class: 'btn', text: 'Tentar de novo', onclick: function () { location.reload(); } })])); }
@@ -48,8 +48,16 @@ function membro(chave, titulo) {
     campo(chave + 'Email', 'E-mail', 'email'), campo(chave + 'Tel', 'Telefone', 'tel')]);
 }
 
+var COLEGA = ['colegaNome', 'colegaMat', 'colegaEmail', 'colegaTel'];
+function cursoPermiteDupla() {
+  var c = campos.curso && INFO.cursos.filter(function (x) { return x.id === campos.curso.value; })[0];
+  return !!(c && c.dupla);
+}
+function duplaAtiva() { return !!guardado.dupla && cursoPermiteDupla(); }
+
 function salvar() {
   Object.keys(campos).forEach(function (k) { guardado[k] = campos[k].value; });
+  if (!guardado.dupla) COLEGA.forEach(function (k) { guardado[k] = ''; });
   try { localStorage.setItem(RASCUNHO, JSON.stringify(guardado)); } catch (e) {}
 }
 
@@ -58,6 +66,8 @@ function dados() {
   var d = {};
   Object.keys(campos).forEach(function (k) { d[k] = campos[k].value.replace(/\s+/g, ' ').trim(); });
   d.matricula = d.matricula.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (duplaAtiva()) d.colegaMat = (d.colegaMat || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  else COLEGA.forEach(function (k) { d[k] = ''; });
   ['avaliador1', 'avaliador2', 'suplente'].forEach(function (m) {
     d[m] = d[m + 'Nome'] ? [d[m + 'Nome'], d[m + 'Tit'], d[m + 'Email'], d[m + 'Tel']].filter(Boolean).join(' – ') : '';
   });
@@ -68,6 +78,7 @@ var OBRIGATORIOS = ['matricula', 'nascimento', 'nome', 'email', 'telefone', 'tit
 var DA_BANCA = ['avaliador1Nome', 'avaliador2Nome', 'suplenteNome'];
 function conferir(aviso) {
   var falta = OBRIGATORIOS.concat(ETAPA === 'defesa' ? DA_BANCA : []).filter(function (k) { return !campos[k].value.trim(); });
+  if (duplaAtiva()) falta = falta.concat(['colegaNome', 'colegaMat', 'colegaEmail'].filter(function (k) { return !campos[k] || !campos[k].value.trim(); }));
   if (!campos.curso.value) falta.unshift('curso');
   if (!falta.length) { aviso.hidden = true; return true; }
   aviso.hidden = false;
@@ -158,6 +169,7 @@ function identificacao() {
       Object.keys(r.dados).forEach(function (k) { if (campos[k] && r.dados[k]) campos[k].value = r.dados[k]; });
       if (r.curso) campos.curso.value = r.curso;
       salvar();
+      repintarDupla();
       mostrar(aviso, h('div', { class: 'info', text: 'Dados preenchidos' + (r.solicitou ? ', inclusive os do seu Registro de Formalização' : '') + '. Confira e complete o que faltar.' }));
     }).catch(function (e) { buscado = ''; mostrar(aviso, h('div', { class: 'erro', text: e.message })); });
   }
@@ -210,10 +222,21 @@ function formulario() {
     };
   }
 
+  var blocoDupla = h('div');
+  function pintarDupla() {
+    if (!cursoPermiteDupla()) { mostrar(blocoDupla, []); return; }
+    var marca = h('input', { type: 'checkbox', checked: !!guardado.dupla, onchange: function () { guardado.dupla = marca.checked; salvar(); pintarDupla(); } });
+    var itens = [h('label', { class: 'caixa' }, [marca, 'Meu TCC é em dupla'])];
+    if (guardado.dupla) itens.push(h('div', { class: 'info', text: 'Informe os dados do(a) colega. Os anexos saem com os dois nomes e as duas assinaturas, e o(a) colega também acompanha a situação com a matrícula e a data de nascimento dele(a).' }),
+      campo('colegaNome', 'Nome completo do(a) colega *'), campo('colegaMat', 'Matrícula do(a) colega *'), campo('colegaEmail', 'E-mail do(a) colega *', 'email'), campo('colegaTel', 'Telefone do(a) colega', 'tel'));
+    mostrar(blocoDupla, itens);
+  }
+  sel.onchange = function () { salvar(); pintarDupla(); };
+  repintarDupla = pintarDupla;
   var quemSou = identificacao();
   var campos1 = [h('span', { class: 'passo', text: '2. Seus dados' }),
     h('label', { for: 'curso', text: 'Curso *' }), sel,
-    campo('nome', 'Nome completo *'), campo('email', 'E-mail *', 'email'), campo('telefone', 'Telefone *', 'tel'),
+    campo('nome', 'Nome completo *'), campo('email', 'E-mail *', 'email'), campo('telefone', 'Telefone *', 'tel'), blocoDupla,
     campo('titulo', defesa ? 'Título do trabalho *' : 'Título provisório *', 'textarea'),
     h('h3', { text: 'Orientação', style: 'margin-top:16px' }),
     campo('orientador', 'Orientador(a) *'), campo('orientadorTit', 'Titulação'), campo('orientadorEmail', 'E-mail do(a) orientador(a) *', 'email'),
@@ -228,6 +251,7 @@ function formulario() {
     h('p', { class: 'sub', style: 'margin-top:8px', text: defesa ? 'A folha de frequência é a que você preencheu durante a orientação.' : 'Guarde a folha de frequência: ela é preenchida a cada encontro e entregue na inscrição para defesa.' }),
     avisoGerar];
 
+  pintarDupla();
   mostrar(app, [
     cartao([h('p', {}, [h('a', { href: '#', text: '‹ Voltar' })]), h('p', { text: periodoTexto(etapa) }),
       h('div', { class: 'info', text: 'Como funciona: 1) informe a matrícula e a data de nascimento e confira os dados; 2) baixe os anexos já preenchidos e colha as assinaturas (gov.br ou à mão e escaneado); 3) volte aqui, anexe e envie. O que você digitar fica salvo neste aparelho.' })]),
@@ -269,7 +293,7 @@ function consulta() {
       api('consultar', { matricula: mat.value, nascimento: nasc.value }).then(function (r) {
         mostrar(saida, r.ok ? r.envios.map(function (x) {
           return h('div', {}, [
-            h('div', { class: 'info', style: x.situacao === 'Indeferida' ? 'background:#fdecea;color:#b71c1c;border:2px solid #d32f2f;font-weight:700' : '', text: x.etapa + ': ' + x.situacao + ' (enviado em ' + x.data + ')' + (x.motivo ? ' – ' + x.motivo : '') }),
+            h('div', { class: 'info', style: x.situacao === 'Indeferida' ? 'background:#fdecea;color:#b71c1c;border:2px solid #d32f2f;font-weight:700' : '', text: x.etapa + (x.parceiro ? ' (em dupla com ' + x.parceiro + ')' : '') + ': ' + x.situacao + ' (enviado em ' + x.data + ')' + (x.motivo ? ' – ' + x.motivo : '') }),
             x.recurso ? h('p', { class: 'sub', text: 'Recurso registrado em ' + x.recurso }) : null,
             x.situacao === 'Indeferida' && !x.recurso ? avisoOuForm(x, mat.value, nasc.value, function () { botaoConsultar.click(); }) : null
           ]);

@@ -160,6 +160,7 @@ function item(i) {
   return h('div', { class: 'doc' }, [
     h('div', { class: 'quem' }, [
       h('div', { class: 'nome' }, [i.nome + ' ', h('span', { class: 'selo' + (i.situacao === 'Deferida' ? '' : i.situacao === 'Indeferida' ? ' duvida' : ' neutro'), text: i.situacao })]),
+      i.colegaMat ? h('div', { class: 'disc', text: 'TCC em dupla com ' + i.colegaNome + ' (' + i.colegaMat + ')' }) : null,
       h('div', { class: 'disc', text: i.matricula + ' · ' + i.data + (i.enviado ? ' · enviada ao supervisor em ' + i.enviado : '') }),
       i.naLista === 'NÃO' ? h('div', { class: 'obs-interna', text: 'Matrícula fora da lista de alunos: confira' }) : null,
       h('div', { class: 'disc', text: 'Orientação: ' + i.orientador + ' · ' + i.titulo }),
@@ -195,7 +196,7 @@ async function arquivoUnico(curso, lista, avisar) {
   var y = cabecalhoPdf(capa, brasao, [identificacaoEdital(P.config.edital), titulo, curso.nome]);
   capa.setFont('times', 'normal').setFontSize(11);
   lista.forEach(function (i, n) {
-    var l = capa.splitTextToSize((n + 1) + '. ' + i.nome + ' (' + i.matricula + ') – ' + i.situacao + '. Orientação: ' + i.orientador + '.', 170);
+    var l = capa.splitTextToSize((n + 1) + '. ' + i.nome + ' (' + i.matricula + ')' + (i.colegaMat ? ' e ' + i.colegaNome + ' (' + i.colegaMat + ')' : '') + ' – ' + i.situacao + '. Orientação: ' + i.orientador + '.', 170);
     if (y + l.length * 5.5 > 280) { capa.addPage(); y = 20; }
     capa.text(l, 20, y);
     y += l.length * 5.5 + 2;
@@ -310,7 +311,7 @@ function resultado() {
       if (!lista.length) return;
       y += 3;
       linha(c.nome, true);
-      lista.forEach(function (i) { linha(i.nome + ' – ' + i.situacao + (i.situacao === 'Indeferida' ? ': ' + i.motivo : '')); });
+      lista.forEach(function (i) { linha(i.nome + (i.colegaNome ? ' e ' + i.colegaNome : '') + ' – ' + i.situacao + (i.situacao === 'Indeferida' ? ': ' + i.motivo : '')); });
     });
     if (!semDecisao()) return;
     rodapePdf(doc);
@@ -340,9 +341,10 @@ function configuracoes() {
   var cada = h('input', { type: 'checkbox', checked: c.avisarCada === 'SIM' });
   var sups = {};
   var campos = P.cursos.map(function (x) {
-    var f = sups[x.id] = { nome: texto(x.supNome), mat: texto(x.supMat), email: texto(x.supEmail) }, avisoSenha = h('div');
+    var f = sups[x.id] = { nome: texto(x.supNome), mat: texto(x.supMat), email: texto(x.supEmail), dupla: h('input', { type: 'checkbox', checked: !!x.dupla }) }, avisoSenha = h('div');
     return h('div', { style: 'border-top:1px solid var(--linha);padding-top:10px;margin-top:14px' }, [h('h3', { text: x.nome }),
       h('label', { text: 'Nome' }), f.nome, h('label', { text: 'Matrícula' }), f.mat, h('label', { text: 'E-mail' }), f.email,
+      h('label', { class: 'caixa' }, [f.dupla, 'Este curso permite TCC em dupla']),
       x.supMat ? h('p', { class: 'sub', style: 'margin-top:8px', text: x.provisoria ? 'Senha: ainda é a provisória (a matrícula).' : 'Senha: já alterada pelo supervisor.' }) : null,
       x.supMat && !x.provisoria ? h('button', { class: 'btn sec peq', text: 'Redefinir senha', onclick: function () {
         if (!confirm('A senha de ' + x.supNome + ' volta a ser a matrícula. Continuar?')) return;
@@ -369,7 +371,7 @@ function configuracoes() {
   h('button', { class: 'btn', text: 'Salvar', onclick: function () {
     chamar('salvarConfig', {
       config: { semestre: sem.value, edital: ed.value, inicio: ini.value, fim: fim.value, situacao: sit.value, formInicio: fIni.value, formFim: fFim.value, formSituacao: fSit.value, recInicio: recForm.ini.value, recFim: recForm.fim.value, recSituacao: recForm.sit.value, defRecInicio: recDef.ini.value, defRecFim: recDef.fim.value, defRecSituacao: recDef.sit.value, avisarCada: cada.checked ? 'SIM' : 'NÃO' },
-      cursos: P.cursos.map(function (x) { var f = sups[x.id]; return { id: x.id, supNome: f.nome.value, supMat: f.mat.value, supEmail: f.email.value }; })
+      cursos: P.cursos.map(function (x) { var f = sups[x.id]; return { id: x.id, supNome: f.nome.value, supMat: f.mat.value, supEmail: f.email.value, dupla: f.dupla.checked }; })
     }).then(function () { atual = 'formalizacao'; carregar(); }).catch(function (e) { mostrar(aviso, erro(e.message)); });
   } })]);
 }

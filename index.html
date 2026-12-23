@@ -78,7 +78,7 @@ var OBRIGATORIOS = ['matricula', 'nascimento', 'nome', 'email', 'telefone', 'tit
 var DA_BANCA = ['avaliador1Nome', 'avaliador2Nome', 'suplenteNome'];
 function conferir(aviso) {
   var falta = OBRIGATORIOS.concat(ETAPA === 'defesa' ? DA_BANCA : []).filter(function (k) { return !campos[k].value.trim(); });
-  if (duplaAtiva()) falta = falta.concat(['colegaNome', 'colegaMat', 'colegaEmail'].filter(function (k) { return !campos[k] || !campos[k].value.trim(); }));
+  if (duplaAtiva()) falta = falta.concat(['colegaNome', 'colegaMat'].filter(function (k) { return !campos[k] || !campos[k].value.trim(); }));
   if (!campos.curso.value) falta.unshift('curso');
   if (!falta.length) { aviso.hidden = true; return true; }
   aviso.hidden = false;
@@ -222,13 +222,29 @@ function formulario() {
     };
   }
 
-  var blocoDupla = h('div');
+  var blocoDupla = h('div'), avisoColega = h('div'), colegaBuscado = '';
+  function buscarColega(forcar) {
+    var m = campos.colegaMat.value.toUpperCase().replace(/[^A-Z0-9]/g, ''), mat = campos.matricula.value.trim(), nasc = campos.nascimento.value;
+    if (m.length < 5) { if (forcar) mostrar(avisoColega, h('div', { class: 'erro', text: 'Digite a matrícula do(a) colega.' })); return; }
+    if (mat.length < 5 || nasc.length !== 10 || !campos.curso.value) { if (forcar) mostrar(avisoColega, h('div', { class: 'erro', text: 'Antes, preencha a sua matrícula, a data de nascimento e o curso.' })); return; }
+    if (!forcar && colegaBuscado === m) return;
+    colegaBuscado = m;
+    mostrar(avisoColega, h('div', { class: 'carrega', text: 'Buscando o(a) colega…' }));
+    api('buscarColega', { matricula: mat, nascimento: nasc, curso: campos.curso.value, colega: m }).then(function (r) {
+      if (!r.ok) { colegaBuscado = ''; return mostrar(avisoColega, h('div', { class: 'erro', text: r.erro })); }
+      campos.colegaNome.value = r.nome; salvar();
+      mostrar(avisoColega, h('div', { class: 'info', text: 'Colega encontrado(a): ' + r.nome + '. Confira o nome.' }));
+    }).catch(function (e) { colegaBuscado = ''; mostrar(avisoColega, h('div', { class: 'erro', text: e.message })); });
+  }
   function pintarDupla() {
     if (!cursoPermiteDupla()) { mostrar(blocoDupla, []); return; }
     var marca = h('input', { type: 'checkbox', checked: !!guardado.dupla, onchange: function () { guardado.dupla = marca.checked; salvar(); pintarDupla(); } });
     var itens = [h('label', { class: 'caixa' }, [marca, 'Meu TCC é em dupla'])];
     if (guardado.dupla) itens.push(h('div', { class: 'info', text: 'Informe os dados do(a) colega. Os anexos saem com os dois nomes e as duas assinaturas, e o(a) colega também acompanha a situação com a matrícula e a data de nascimento dele(a).' }),
-      campo('colegaNome', 'Nome completo do(a) colega *'), campo('colegaMat', 'Matrícula do(a) colega *'), campo('colegaEmail', 'E-mail do(a) colega *', 'email'), campo('colegaTel', 'Telefone do(a) colega', 'tel'));
+      campo('colegaMat', 'Matrícula do(a) colega *'),
+      h('button', { class: 'btn sec', text: 'Buscar dados do(a) colega', onclick: function () { buscarColega(true); } }), avisoColega,
+      campo('colegaNome', 'Nome completo do(a) colega *'), campo('colegaEmail', 'E-mail do(a) colega (preencha se não achar o colega)', 'email'), campo('colegaTel', 'Telefone do(a) colega', 'tel'));
+    campos.colegaMat.onblur = function () { buscarColega(false); };
     mostrar(blocoDupla, itens);
   }
   sel.onchange = function () { salvar(); pintarDupla(); };
